@@ -1,0 +1,24 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Personal agent config (per person, never shared)
+.claude/settings.local.json
+CLAUDE.local.md
+.aider*
+
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Test and coverage output
+coverage/
+playwright-report/
+test-results/
+
+# Tabsure run output (never commit reports from local runs)
+.tabsure/
