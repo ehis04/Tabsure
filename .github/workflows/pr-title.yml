@@ -34,3 +34,14 @@ jobs:
           subjectPatternError: |
             The description "{subject}" in "{title}" must start with a lowercase
             letter and must not end with a full stop.
+      - name: Enforce 72-character title limit
+        env:
+          # Env indirection, never direct interpolation: PR titles are untrusted.
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "${#TITLE}" -gt 72 ]; then
+            echo "The PR title is ${#TITLE} characters; the limit is 72." >&2
+            echo "The title becomes the squash commit on Development, whose" >&2
+            echo "headers are capped at 72 characters by the commit-msg hook." >&2
+            exit 1
+          fi
