@@ -1,0 +1,76 @@
+# Ground truth for the fixture shop. Every seeded defect lives here; the
+# engine's tests assert against this file. Validate with `pnpm fixtures:validate`.
+version: 1
+
+defects:
+  - id: logo-alt-missing
+    description: The product page logo image has no alt attribute
+    component: ProductPage logo
+    wcag: ["1.1.1"]
+    layer: rules
+    expectedRule: axe/image-alt
+    axeDetectable: true
+    source: designed
+
+  - id: add-to-basket-unnamed
+    description: The product page "Add to basket" button is an icon-only button with no accessible name
+    component: ProductPage actions
+    wcag: ["4.1.2"]
+    layer: rules
+    expectedRule: axe/button-name
+    axeDetectable: true
+    source: designed
+
+  - id: basket-link-empty
+    description: The header basket link is an icon with no text alternative
+    component: Header nav
+    wcag: ["2.4.4"]
+    layer: rules
+    expectedRule: axe/link-name
+    axeDetectable: true
+    source: designed
+
+  - id: price-contrast-low
+    description: Product prices use low-contrast grey text on white
+    component: ProductList price
+    wcag: ["1.4.3"]
+    layer: rules
+    expectedRule: axe/color-contrast
+    axeDetectable: true
+    source: designed
+
+  - id: product-card-div
+    description: The product card action is a clickable div instead of a button, so keyboard users cannot reach it
+    component: ProductList card
+    wcag: ["2.1.1"]
+    layer: walk
+    expectedRule: walk/unreachable
+    axeDetectable: false
+    source: designed
+
+  - id: product-link-outline-none
+    description: Product links suppress the focus outline, so keyboard focus is invisible
+    component: ProductList links
+    wcag: ["2.4.7"]
+    layer: walk
+    expectedRule: walk/focus-not-visible
+    axeDetectable: false
+    source: designed
+
+  - id: sticky-header-obscures-focus
+    description: A sticky header covers focused elements near the top of the page once it scrolls
+    component: Header
+    wcag: ["2.4.11"]
+    layer: walk
+    expectedRule: walk/focus-obscured
+    axeDetectable: false
+    source: designed
+
+  - id: basket-status-unannounced
+    description: The "Added to basket" status message is not in a live region, so screen readers do not announce it
+    component: ProductPage status
+    wcag: ["4.1.3"]
+    layer: state
+    expectedRule: state/status-announced
+    axeDetectable: false
+    source: designed

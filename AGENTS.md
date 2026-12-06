@@ -28,7 +28,7 @@ Work is autonomous. Decide, record the decision in `docs/decisions.md` (ADR in `
 | Run the CLI from source | `pnpm tabsure check http://localhost:4173` |
 | Self-check the report | `pnpm selfcheck` |
 
-`pnpm fixture:serve` lands with the fixture shop (M1); `pnpm selfcheck` lands with the HTML report (M4) — see `docs/decisions.md`. `tabsure check` writes its report to `.tabsure/` (gitignored) unless `--out` says otherwise.
+`pnpm selfcheck` lands with the HTML report (M4) — see `docs/decisions.md`. `tabsure check` writes its report to `.tabsure/` (gitignored) unless `--out` says otherwise. The fixture shop is deliberately outside Biome's scope: its seeded defects would fail a11y lint rules that exist to catch exactly them — typecheck and the fixture gate cover it instead.
 
 Use `pnpm typecheck`, not bare `tsc`. Use `pnpm vitest`, not `npx vitest`.
 

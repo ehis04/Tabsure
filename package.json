@@ -16,7 +16,9 @@
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration",
     "tabsure": "node packages/cli/dist/main.js",
-    "build:schemas": "pnpm --filter @tabsure/core build && node scripts/build-schemas.mjs"
+    "build:schemas": "pnpm --filter @tabsure/core build && node scripts/build-schemas.mjs",
+    "fixture:serve": "node scripts/fixture-serve.mjs",
+    "fixtures:validate": "node scripts/validate-defects.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -24,6 +26,7 @@
     "playwright": "1.65.2",
     "tsup": "9.0.0",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }
