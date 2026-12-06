@@ -28,7 +28,7 @@ Work is autonomous. Decide, record the decision in `docs/decisions.md` (ADR in `
 | Run the CLI from source | `pnpm tabsure check http://localhost:4173` |
 | Self-check the report | `pnpm selfcheck` |
 
-`pnpm fixture:serve` lands with the fixture shop (M1); `pnpm selfcheck` lands with the HTML report (M4) — see `docs/decisions.md`.
+`pnpm tabsure check` (subcommands, M1-04), `pnpm fixture:serve` (fixture shop, M1) and `pnpm selfcheck` (HTML report, M4) land with the code that makes them real — see `docs/decisions.md`.
 
 Use `pnpm typecheck`, not bare `tsc`. Use `pnpm vitest`, not `npx vitest`.
 
