@@ -82,7 +82,8 @@ test('check exits 0 on a clean page', async () => {
 })
 
 test('check exits 3 when the app cannot be reached', async () => {
-  // Port 1 on loopback: nothing listens there.
+  // Chromium refuses port 1 as an unsafe port (net::ERR_UNSAFE_PORT)
+  // without connecting, so this probes the navigation-failure path.
   const { code, stderr } = await runCli([
     'check',
     'http://127.0.0.1:1/',
@@ -102,6 +103,40 @@ test('check exits 2 on a target that is not a http url', async () => {
   ])
   expect(code).toBe(2)
   expect(stderr).toContain('not a valid http(s) URL')
+})
+
+test('check --quiet prints nothing but still writes the report and exits on findings', async () => {
+  const { server, url } = await serve(BROKEN)
+  servers.push(server)
+  const outDir = mkdtempSync(join(tmpdir(), 'tabsure-cli-'))
+
+  const { code, stdout } = await runCli(['check', url, '--quiet', '--out', outDir])
+  expect(code).toBe(1)
+  expect(stdout).toBe('')
+
+  const report = runReportSchemaV1.parse(
+    JSON.parse(readFileSync(join(outDir, 'tabsure-report.json'), 'utf8')),
+  )
+  expect(report.findings.length).toBeGreaterThan(0)
+  rmSync(outDir, { recursive: true, force: true })
+})
+
+test('usage errors exit 2, not 1', async () => {
+  const missing = await runCli(['check'])
+  expect(missing.code).toBe(2)
+  expect(missing.stderr).toContain('missing')
+
+  const unknownOption = await runCli(['check', 'http://example.com/', '--nope'])
+  expect(unknownOption.code).toBe(2)
+})
+
+test('an unwritable --out path exits 2', async () => {
+  const { server, url } = await serve(CLEAN)
+  servers.push(server)
+  // /dev/null is a file, so mkdir on a path under it fails.
+  const { code, stderr } = await runCli(['check', url, '--out', '/dev/null/sub'])
+  expect(code).toBe(2)
+  expect(stderr).toContain('could not write the report')
 })
 
 test('check --json prints a report that parses', async () => {

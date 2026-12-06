@@ -40,8 +40,17 @@ export function registerCheck(program: Command): void {
 
       const outDir = options.out === undefined ? '.tabsure' : options.out
       const reportPath = join(resolve(outDir), REPORT_FILENAME)
-      await mkdir(resolve(outDir), { recursive: true })
-      await writeFile(reportPath, `${JSON.stringify(result.report, null, 2)}\n`)
+      try {
+        await mkdir(resolve(outDir), { recursive: true })
+        await writeFile(reportPath, `${JSON.stringify(result.report, null, 2)}\n`)
+      } catch (error) {
+        // A bad --out path is a config error, not a failed check.
+        process.stderr.write(
+          `error: could not write the report to ${reportPath}: ${String(error)}\n`,
+        )
+        process.exitCode = 2
+        return
+      }
 
       if (options.json === true) {
         process.stdout.write(`${JSON.stringify(result.report, null, 2)}\n`)
