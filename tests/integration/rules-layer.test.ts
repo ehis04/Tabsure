@@ -15,6 +15,18 @@ const BROKEN = PAGE_SHELL(
   <form>
     <button id="save" type="submit"></button>
   </form>
+  <iframe id="frame" title="Widget frame" src="data:text/html,%3Cbutton%3E%3C/button%3E"></iframe>
+  <my-widget id="widget"></my-widget>
+  <script>
+    customElements.define('my-widget', class extends HTMLElement {
+      constructor() {
+        super()
+        const shadow = this.attachShadow({ mode: 'open' })
+        const button = document.createElement('button')
+        shadow.append(button)
+      }
+    })
+  </script>
 </main>`,
 )
 
@@ -46,15 +58,24 @@ test('rules layer reports axe defects on a broken page', async () => {
     expect(result.axeVersion).toMatch(/^4\./)
     expect(ruleIds(result.findings)).toContain('axe/image-alt')
     expect(ruleIds(result.findings)).toContain('axe/button-name')
-    expect(ruleIds(result.findings)).toEqual(['axe/button-name', 'axe/image-alt'])
     for (const finding of result.findings) {
       expect(findingSchema.safeParse(finding).success).toBe(true)
       expect(finding.layer).toBe('rules')
-      expect(finding.wcag.length).toBeGreaterThan(0)
     }
     const imageAlt = result.findings.find((f) => f.ruleId === 'axe/image-alt')
     expect(imageAlt?.element.role).toBe('image')
+    expect(imageAlt?.element.locatorKey).toBeDefined()
     expect(imageAlt?.wcag).toContain('1.1.1')
+    // Frame and shadow-piercing targets neither crash nor enrich from the
+    // wrong document: any finding they produce falls back to an unknown role.
+    for (const finding of result.findings) {
+      if (
+        finding.element.selector.includes('frame') ||
+        finding.element.selector.includes('my-widget')
+      ) {
+        expect(finding.element.role).toBe('unknown')
+      }
+    }
   } finally {
     await session.close()
   }

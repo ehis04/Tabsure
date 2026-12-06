@@ -4,15 +4,25 @@ import type { Finding } from '../../findings/model.js'
 
 /**
  * Pure conversion from axe-core results to findings. No browser imports:
- * everything browser-side is gathered by the caller (selector → element info
- * map), so the mapping is unit-testable and deterministic.
+ * everything browser-side is gathered by the caller (target key → element
+ * info map), so the mapping is unit-testable and deterministic.
  */
+
+/**
+ * axe targets come in three shapes:
+ * - `["img"]` — one selector in the top document: resolvable.
+ * - `["#frame", "#inner"]` — a frame chain: the inner selector belongs to a
+ *   different document, so resolving it against the top document would
+ *   enrich the finding with an unrelated element. Not resolvable here.
+ * - `[["my-widget", "button"]]` — a shadow-piercing chain: same problem.
+ * Only the first shape is enriched; the rest fall back deterministically.
+ */
+export type AxeTarget = readonly (string | readonly string[])[]
 
 /** The subset of axe's result shape the converter reads. */
 export interface AxeNodeResult {
-  target: readonly (string | readonly string[])[]
+  target: AxeTarget
   impact?: 'minor' | 'moderate' | 'serious' | 'critical' | null
-  html?: string
 }
 
 export interface AxeRuleResult {
@@ -30,6 +40,24 @@ export interface ElementInfo {
   name: string
   landmark: string
   index: number
+}
+
+/**
+ * The stable key for a target. Simple selectors stay readable (`img`);
+ * frame chains and shadow chains get a canonical serialisation so two runs
+ * of the same page produce the same key, and so the evidence field stays
+ * honest about what axe pointed at.
+ */
+export function targetKeyOf(target: AxeTarget): string {
+  if (target.length === 1 && typeof target[0] === 'string') {
+    return target[0]
+  }
+  return JSON.stringify(target)
+}
+
+/** True when the target is a single selector in the top document. */
+export function isSimpleTarget(target: AxeTarget): boolean {
+  return target.length === 1 && typeof target[0] === 'string'
 }
 
 /** An SC tag like `wcag412` becomes `4.1.2`; level tags (`wcag2a`) are not SCs. */
@@ -60,43 +88,33 @@ function toSeverity(impact: AxeNodeResult['impact']): Finding['severity'] {
   }
 }
 
-function selectorOf(node: AxeNodeResult): string {
-  // axe targets are arrays for frame chains; the innermost selector is the
-  // element's own.
-  const last = node.target.at(-1)
-  if (typeof last === 'string') return last
-  const first = node.target[0]
-  if (typeof first === 'string') return first
-  throw new Error('axe node target has no string selector')
-}
-
 export interface ConvertInput {
   url: string
   rules: readonly AxeRuleResult[]
-  /** Resolved per selector; missing selectors fall back to unknown-element info. */
+  /** Resolved per target key; missing keys fall back to unknown-element info. */
   elements: ReadonlyMap<string, ElementInfo>
 }
 
 export function convertAxeResults(input: ConvertInput): Finding[] {
   const tid = targetId(input.url)
+  // Fallbacks are keyed per target (not per rule): the same element reported
+  // by two rules shares one locatorKey. The index counts distinct fallback
+  // targets in result order, so repeated runs stay identical.
   const fallbacks = new Map<string, ElementInfo>()
   const findings: Finding[] = []
 
   for (const rule of input.rules) {
     const wcag = tagsToCriteria(rule.tags)
     for (const node of rule.nodes) {
-      const selector = selectorOf(node)
+      const selector = targetKeyOf(node.target)
       let info = input.elements.get(selector)
       if (info === undefined) {
-        // The element is not in the accessibility tree (axe can report on
-        // ignored nodes). A deterministic fallback index keeps ids stable.
-        const key = `${rule.id}:${selector}`
-        const index = fallbacks.size
-        if (!fallbacks.has(key)) {
-          fallbacks.set(key, { role: 'unknown', name: '', landmark: 'document', index })
+        let existing = fallbacks.get(selector)
+        if (existing === undefined) {
+          existing = { role: 'unknown', name: '', landmark: 'document', index: fallbacks.size }
+          fallbacks.set(selector, existing)
         }
-        const fallback = fallbacks.get(key)
-        info = fallback ?? { role: 'unknown', name: '', landmark: 'document', index }
+        info = existing
       }
       const locatorKey = buildLocatorKey(info)
       const kind: Finding['kind'] =

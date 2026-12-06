@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { findingSchema } from '../../findings/model.js'
-import { convertAxeResults, type ElementInfo, tagsToCriteria } from './convert.js'
+import {
+  type AxeRuleResult,
+  convertAxeResults,
+  type ElementInfo,
+  tagsToCriteria,
+} from './convert.js'
 
 const info: ElementInfo = { role: 'image', name: '', landmark: 'main', index: 0 }
 
@@ -145,5 +150,77 @@ describe('convertAxeResults', () => {
       elements: new Map(),
     })
     expect(finding?.severity).toBe('serious')
+  })
+})
+
+describe('multi-part targets', () => {
+  test('a frame chain falls back deterministically without throwing', () => {
+    const rules: AxeRuleResult[] = [
+      {
+        id: 'button-name',
+        help: 'Ensure buttons have discernible text',
+        tags: ['wcag2a', 'wcag412'],
+        status: 'violation',
+        nodes: [{ target: ['#frame', '#inner-btn'], impact: 'serious' }],
+      },
+    ]
+    const first = convertAxeResults({ url: 'u', rules, elements: new Map() })
+    const second = convertAxeResults({ url: 'u', rules, elements: new Map() })
+    expect(first.map((f) => f.id)).toEqual(second.map((f) => f.id))
+    expect(first[0]?.element.role).toBe('unknown')
+    expect(first[0]?.element.selector).toBe('["#frame","#inner-btn"]')
+    expect(first[0]?.wcag).toEqual(['4.1.2'])
+  })
+
+  test('a shadow-piercing chain falls back deterministically without throwing', () => {
+    const rules: AxeRuleResult[] = [
+      {
+        id: 'button-name',
+        help: 'Ensure buttons have discernible text',
+        tags: ['wcag2a', 'wcag412'],
+        status: 'violation',
+        nodes: [{ target: [['my-widget', 'button']], impact: 'serious' }],
+      },
+    ]
+    const converted = convertAxeResults({ url: 'u', rules, elements: new Map() })
+    expect(converted[0]?.element.role).toBe('unknown')
+    expect(converted[0]?.element.selector).toBe('[["my-widget","button"]]')
+  })
+
+  test('the same fallback target reported by two rules shares one locatorKey', () => {
+    const rules: AxeRuleResult[] = [
+      {
+        id: 'rule-a',
+        help: 'h',
+        tags: ['wcag412'],
+        status: 'violation',
+        nodes: [{ target: ['#frame', '#inner'] }],
+      },
+      {
+        id: 'rule-b',
+        help: 'h',
+        tags: ['wcag412'],
+        status: 'violation',
+        nodes: [{ target: ['#frame', '#inner'] }],
+      },
+    ]
+    const converted = convertAxeResults({ url: 'u', rules, elements: new Map() })
+    expect(converted[0]?.element.locatorKey).toBe(converted[1]?.element.locatorKey)
+    expect(converted[0]?.id).not.toBe(converted[1]?.id)
+  })
+
+  test('distinct fallback targets get distinct indexes and ids', () => {
+    const rules: AxeRuleResult[] = [
+      {
+        id: 'button-name',
+        help: 'h',
+        tags: ['wcag412'],
+        status: 'violation',
+        nodes: [{ target: ['#frame-a', '#x'] }, { target: ['#frame-b', '#x'] }],
+      },
+    ]
+    const converted = convertAxeResults({ url: 'u', rules, elements: new Map() })
+    expect(new Set(converted.map((f) => f.id)).size).toBe(2)
+    expect(converted[0]?.element.locatorKey).not.toBe(converted[1]?.element.locatorKey)
   })
 })
