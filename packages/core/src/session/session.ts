@@ -44,18 +44,19 @@ export class BrowserSession {
 
   /**
    * Opens a fresh deterministic context and page, runs `fn`, then closes the
-   * context whatever `fn` does. The browser process stays for reuse and is
-   * closed by `close()`.
+   * context whatever `fn` does. The try boundary starts right after
+   * `newContext`, so a failure in `addInitScript` or `newPage` cannot leak the
+   * context. The browser process stays for reuse and is closed by `close()`.
    */
   async withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
     const browser = await this.launch()
     const context: BrowserContext = await browser.newContext(toContextOptions(this.settings))
-    const script = initScript(this.animationsOff)
-    if (script !== null) {
-      await context.addInitScript(script)
-    }
-    const page = await context.newPage()
     try {
+      const script = initScript(this.animationsOff)
+      if (script !== null) {
+        await context.addInitScript(script)
+      }
+      const page = await context.newPage()
       return await fn(page)
     } finally {
       await context.close()

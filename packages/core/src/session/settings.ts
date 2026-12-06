@@ -26,11 +26,16 @@ export const DETERMINISTIC_SETTINGS: SessionSettings = {
  * with transitions and animations off so screenshots and focus diffs are
  * stable. Playwright's `reducedMotion: 'reduce'` only sets the media query —
  * pages that animate regardless still need this stylesheet.
+ *
+ * `animation: none`, not `animation-play-state: paused`: paused freezes an
+ * in-flight animation at whichever frame the stylesheet happened to land on,
+ * which depends on load timing (measured: identical pages froze at opacity
+ * 0 vs 0.15). Cancelling the animation entirely leaves nothing to vary.
  */
 export const ANIMATIONS_OFF_STYLE = `
 *, *::before, *::after {
   transition: none !important;
-  animation-play-state: paused !important;
+  animation: none !important;
   scroll-behavior: auto !important;
 }
 `
