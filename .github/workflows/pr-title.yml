@@ -1,10 +1,13 @@
 # Fails a PR whose title isn't a Conventional Commit. With squash merging the
 # PR title becomes the commit on Development (and on main via releases).
+# Runs on `pull_request` (the file from the PR head): every PR here comes from
+# a same-repo branch, and `pull_request_target` startup-fails deterministically
+# in this repo. Revisit only if fork PRs need unapproved checks.
 # Keep the types list in sync with AGENTS.md and .githooks/.
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
