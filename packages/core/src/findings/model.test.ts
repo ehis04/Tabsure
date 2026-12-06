@@ -48,6 +48,11 @@ describe('finding schema', () => {
     const result = findingSchema.safeParse({ ...baseFinding, kind: 'needs-review' })
     expect(result.success).toBe(true)
   })
+
+  test('a typoed criterion number is rejected', () => {
+    const result = findingSchema.safeParse({ ...baseFinding, wcag: ['2.1.99'] })
+    expect(result.success).toBe(false)
+  })
 })
 
 describe('stable ids', () => {
@@ -86,6 +91,29 @@ describe('stable ids', () => {
     })
     expect(a).toBe(b)
     expect(a).not.toBe(c)
+  })
+
+  test('duplicate wcag entries do not change the id', () => {
+    const once = findingId({
+      ruleId: 'r',
+      wcag: ['2.1.1'],
+      targetId: 't',
+      stepIndex: -1,
+      locatorKey: 'k',
+    })
+    const twice = findingId({
+      ruleId: 'r',
+      wcag: ['2.1.1', '2.1.1'],
+      targetId: 't',
+      stepIndex: -1,
+      locatorKey: 'k',
+    })
+    expect(once).toBe(twice)
+  })
+
+  test('target ids cannot collide through separators', () => {
+    expect(targetId('http://x/a|b', 'c')).not.toBe(targetId('http://x/a', 'b|c'))
+    expect(targetId('http://x/a', 'checkout')).not.toBe(targetId('http://x/a|checkout'))
   })
 
   test('the css selector never enters the id, by construction', () => {

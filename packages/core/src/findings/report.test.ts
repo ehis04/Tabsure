@@ -20,31 +20,35 @@ describe('canonical json and config hash', () => {
 })
 
 describe('report schema v1', () => {
-  test('accepts a minimal report with defaulted evidence index', () => {
-    const report = {
-      schemaVersion: 1,
-      tool: { name: 'tabsure', version: '0.0.0' },
-      browser: { name: 'chromium', version: '1.0' },
-      configHash: 'deadbeef',
-      startedAt: '2026-12-06T09:00:00.000Z',
-      endedAt: '2026-12-06T09:00:05.000Z',
-      findings: [],
-    }
-    const parsed = runReportSchemaV1.parse(report)
-    expect(parsed.evidenceIndex).toEqual([])
+  const minimalReport = {
+    schemaVersion: 1,
+    tool: { name: 'tabsure', version: '0.0.0' },
+    browser: { name: 'chromium', version: '1.0' },
+    configHash: 'deadbeef',
+    startedAt: '2026-12-06T09:00:00.000Z',
+    endedAt: '2026-12-06T09:00:05.000Z',
+    findings: [],
+    evidenceIndex: [],
+  }
+
+  test('accepts a minimal report', () => {
+    expect(runReportSchemaV1.parse(minimalReport)).toEqual(minimalReport)
   })
 
   test('rejects a report with the wrong schema version', () => {
-    const report = {
-      schemaVersion: 2,
-      tool: { name: 'tabsure', version: '0.0.0' },
-      browser: { name: 'chromium', version: '1.0' },
-      configHash: 'x',
-      startedAt: 'a',
-      endedAt: 'b',
-      findings: [],
-    }
+    const report = { ...minimalReport, schemaVersion: 2 }
     expect(runReportSchemaV1.safeParse(report).success).toBe(false)
+  })
+
+  test('rejects a report missing the evidence index', () => {
+    const { evidenceIndex, ...reportWithoutIndex } = minimalReport
+    void evidenceIndex
+    expect(runReportSchemaV1.safeParse(reportWithoutIndex).success).toBe(false)
+  })
+
+  test('the published json schema also requires the evidence index', () => {
+    const schema = JSON.stringify(buildReportJsonSchema())
+    expect(schema).toContain('"evidenceIndex"')
   })
 
   test('generates a json schema with the findings model embedded', () => {

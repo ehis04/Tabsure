@@ -30,5 +30,8 @@ describe('locatorKey', () => {
 
   test('parseLocatorKey throws on malformed keys', () => {
     expect(() => parseLocatorKey('main>button:Add to basket#0')).toThrow(/malformed/)
+    // A landmark containing ">" cannot come from buildLocatorKey; refusing is
+    // safer than silently mis-splitting it.
+    expect(() => parseLocatorKey('ma>in>button:"x"#0')).toThrow(/malformed/)
   })
 })

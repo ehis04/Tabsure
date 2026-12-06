@@ -3,3 +3,4 @@
 
 export * from './findings/index.js'
 export * from './session/index.js'
+export * from './wcag/map.js'

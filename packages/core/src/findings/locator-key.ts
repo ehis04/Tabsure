@@ -24,7 +24,10 @@ export function buildLocatorKey(parts: LocatorKeyParts): string {
 
 /** Parses a locatorKey back into its parts. Throws on malformed input. */
 export function parseLocatorKey(key: string): LocatorKeyParts {
-  const match = /^(?<landmark>[^>]+)>(?<role>[^:]+):(?<name>".*")#(?<index>\d+)$/u.exec(key)
+  // Landmarks and roles are simple tokens: if the key's landmark or role
+  // segment could swallow a separator, the key did not come from
+  // buildLocatorKey, and refusing is safer than mis-splitting it.
+  const match = /^(?<landmark>[^>:]+)>(?<role>[^:>:]+):(?<name>".*")#(?<index>\d+)$/u.exec(key)
   const groups = match?.groups
   if (
     groups === undefined ||

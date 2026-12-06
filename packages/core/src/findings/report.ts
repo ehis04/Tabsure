@@ -27,14 +27,13 @@ export const runReportSchemaV1 = z.object({
   startedAt: z.string(),
   endedAt: z.string(),
   findings: z.array(findingSchema),
-  evidenceIndex: z
-    .array(
-      z.object({
-        path: z.string(),
-        sha256: z.string(),
-      }),
-    )
-    .default([]),
+  /** Required, so the zod model and the published JSON Schema agree. */
+  evidenceIndex: z.array(
+    z.object({
+      path: z.string(),
+      sha256: z.string(),
+    }),
+  ),
 })
 export type RunReport = z.infer<typeof runReportSchemaV1>
 

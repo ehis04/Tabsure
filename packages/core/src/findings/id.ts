@@ -8,12 +8,13 @@ export function stableHash(input: string): string {
 
 /**
  * Identifies the page or journey a finding belongs to: hash of the URL and
- * the journey name. Step numbers are deliberately excluded here — they are
- * part of the finding id, not the target, so two findings on different steps
- * of the same journey share a target id.
+ * the journey name, encoded as a pair so no separator can collide. Step
+ * numbers are deliberately excluded here — they are part of the finding id,
+ * not the target, so two findings on different steps of the same journey
+ * share a target id.
  */
 export function targetId(url: string, journey?: string): string {
-  return stableHash(`${url}|${journey ?? ''}`)
+  return stableHash(JSON.stringify([url, journey ?? null]))
 }
 
 export interface FindingIdParts {
@@ -27,15 +28,15 @@ export interface FindingIdParts {
 }
 
 /**
- * The stable finding id: hash of ruleId, the normalised WCAG set, the target
- * id, the step index and the locatorKey. The CSS selector and anything else
- * that changes between builds (class names, generated ids, run order,
- * timestamps) must never enter here.
+ * The stable finding id: hash of ruleId, the normalised WCAG set (deduped),
+ * the target id, the step index and the locatorKey. The CSS selector and
+ * anything else that changes between builds (class names, generated ids,
+ * run order, timestamps) must never enter here.
  */
 export function findingId(parts: FindingIdParts): string {
   const canonical = [
     parts.ruleId,
-    [...parts.wcag].sort().join('+'),
+    [...new Set(parts.wcag)].sort().join('+'),
     parts.targetId,
     parts.stepIndex.toString(),
     parts.locatorKey,

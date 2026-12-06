@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CRITERIA } from '../wcag/map.js'
 
 /**
  * The findings model is the product. The zod schemas here are the single
@@ -86,6 +87,15 @@ export const findingSchema = z
         code: 'custom',
         path: ['wcag'],
         message: 'a violation must map to at least one WCAG criterion',
+      })
+    }
+    // A typo'd criterion number must fail loudly, like getCriterion does.
+    const unknown = finding.wcag.filter((id) => !CRITERIA.has(id))
+    if (unknown.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['wcag'],
+        message: `unknown WCAG criteria: ${unknown.join(', ')}`,
       })
     }
   })
