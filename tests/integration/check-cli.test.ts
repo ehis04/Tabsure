@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
-import { runReportSchemaV1 } from '../../packages/core/dist/index.js'
+import { runReportSchemaV1 } from '../../packages/core/src/findings/report.js'
 
 const CLI = join(process.cwd(), 'packages/cli/dist/main.js')
 
