@@ -4,7 +4,7 @@
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | TypeScript 7 (strict), ESM only | Same language as the apps it tests and as Playwright |
+| Language | TypeScript 6 (strict), ESM only | Same language as the apps it tests and as Playwright. Pinned to 6.0.3: the TS 7 native compiler ships no compiler API and declaration tooling hasn't caught up (see `docs/decisions.md`) |
 | Runtime | Node 26 LTS (support Node 24+) | Current LTS; GitHub Actions runners run node24 |
 | Browser automation | Playwright 1.65, Chromium first | Accessibility tree locators, CDP access, stable headless |
 | Rule baseline | `@axe-core/playwright` 4.14 (MPL-2.0, unmodified) | The standard rule engine; no need to rebuild rules |

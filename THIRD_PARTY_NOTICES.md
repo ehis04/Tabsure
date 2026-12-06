@@ -1,25 +1,24 @@
 # Third-party notices
 
-Dependencies of the published `tabsure` package and their licences. Updated by the CI `licences` job, which fails on copyleft or unknown licences in production dependencies.
+Licences of the dependencies this repo distributes or uses, added as each lands. The CI `licences` job **checks** (it fails the build on any copyleft or unknown production licence); it does not edit this file.
 
-## MPL-2.0 (file-level copyleft; used unmodified)
+## Current production dependency
 
-**axe-core / @axe-core/playwright** — the rule engine used as layer 1, unmodified. axe-core is ©Deque Systems and contributors, licensed under the Mozilla Public License 2.0. No axe-core file is modified in this repository; if one ever is, that file's source must be published under MPL-2.0. https://www.mozilla.org/en-US/MPL/2.0/
+- **commander** — MIT — CLI parsing. https://opensource.org/license/mit
 
-## Apache-2.0
+## Development only (never distributed)
 
-**Playwright** — browser automation. https://www.apache.org/licenses/LICENSE-2.0
+- **TypeScript** — Apache-2.0
+- **Biome** — MIT and Apache-2.0
+- **Vitest** — MIT
+- **tsup** — MIT
+- **@types/node** — MIT
+- **Playwright** — Apache-2.0 — browser automation. https://www.apache.org/licenses/LICENSE-2.0
 
-## MIT
+## Planned, lands with its milestone
 
-- **commander** — CLI parsing
-- **zod** — schema validation
-- **yaml** — YAML parsing with line numbers
-- **@modelcontextprotocol/sdk** — MCP server SDK
-- **Vitest** — test runner (development only)
-- **tsup** — build tool (development only)
-
-## Development-only comparison tools (never bundled)
-
-- **Pa11y** — LGPL-3.0: run only as an unmodified external tool from the evaluation scripts.
-- **Tactual** — Apache-2.0: run only as an unmodified external tool from the evaluation scripts.
+- **axe-core / @axe-core/playwright** — MPL-2.0 (M1-03) — the rule engine, used **unmodified** as layer 1. axe-core is ©Deque Systems and contributors, Mozilla Public License 2.0. No axe-core file may be modified in this repository; if one ever is, that file's source must be published under MPL-2.0. https://www.mozilla.org/en-US/MPL/2.0/
+- **zod** — MIT (M1-02)
+- **yaml** — MIT (M3-01)
+- **@modelcontextprotocol/sdk** — MIT (M5-03)
+- **Pa11y, Tactual** — LGPL-3.0 / Apache-2.0 (M6) — comparison tools only, run as unmodified external commands from the evaluation scripts, never bundled.

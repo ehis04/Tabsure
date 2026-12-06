@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-05, end of M0_
+_Last updated: 2026-12-06, end of M0_
 
 ## Needed from you
 
@@ -15,7 +15,7 @@ Nothing blocks M1. When you have a minute, the highest-value maintainer steps ar
 - M0-02 pnpm workspace, TypeScript, Biome, Vitest, tsup (#3, PR #69)
 - M0-03 CI workflow with browser cache and licence check (#4, PR #70)
 - M0-04 spec, architecture, roadmap, status, decisions log, licence and notices (#5, this PR)
-- M0-05 backlog and maintainer-step issues created (#6): 44 backlog issues (#2–#55), 13 maintainer steps (#56–#68)
+- M0-05 backlog and maintainer-step issues created (#6): 54 backlog issues (#2–#55), 13 maintainer steps (#56–#68)
 
 ## Next
 

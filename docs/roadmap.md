@@ -54,7 +54,7 @@ M2 and M3 can run in parallel after M1. The fixture app grows in every milestone
 - Fixture shop v0: product list, product page, basket, with the first 8 seeded defects (half axe-detectable) and the `broken`/`fixed` build flag.
 - Fixture gate in CI: `broken` produces exactly the expected findings for implemented layers; `fixed` produces none.
 
-**Exit:** `npx tabsure check http://localhost:4173` reports the axe defects in the fixture app; fixture gate green; determinism test (5 runs) green.
+**Exit:** `pnpm tabsure check http://localhost:4173` reports the axe defects in the fixture app; fixture gate green; determinism test (5 runs) green. (`npx tabsure check` works from the first npm release, M8.)
 
 ## M2. Keyboard walk (M) → **Gate A**
 
