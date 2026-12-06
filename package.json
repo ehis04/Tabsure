@@ -10,7 +10,7 @@
   "scripts": {
     "setup:browsers": "playwright install chromium",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run --project unit",

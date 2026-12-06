@@ -28,6 +28,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - name: Forbid fixed sleeps in engine code
+        run: |
+          if grep -rn "waitForTimeout" --include="*.ts" packages/ tests/; then
+            echo "waitForTimeout found: engine code waits on conditions, never fixed durations" >&2
+            exit 1
+          fi
       - run: pnpm test
 
   integration:
