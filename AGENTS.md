@@ -6,8 +6,7 @@ Update it when conventions change. Don't put agent guidance in tool-specific fil
 ## Project
 
 Tabsure: a test runner that checks whether keyboard and screen reader users can complete key journeys in a web app, delivered as a CLI, GitHub Action and MCP server, with dated evidence reports mapped to WCAG 2.2.
-Stack: TypeScript 7 (strict, ESM), Node 26 LTS (engines >=24), pnpm 12 workspaces, Playwright 1.65 (Chromium), @axe-core/playwright 4.14, zod 4, commander 15, @modelcontextprotocol/sdk 1.32, Vitest 5, tsup 9, Biome 2.6. Fixture app: Vite + React 19.
-<!-- Verify every version in M0 and replace with the exact installed versions. -->
+Stack: TypeScript 6.0.3 (strict, ESM), Node 26 LTS (engines >=24), pnpm 12.26.0 workspaces, Playwright 1.65.2 (Chromium), @axe-core/playwright 4.14.1, zod 4.6.7, commander 15.1.0, yaml 2.9.1, @modelcontextprotocol/sdk 1.32.2, Vitest 5.1.2, tsup 9.0.0, Biome 2.6.10. Fixture app: Vite + React 19.
 
 ## How work runs here
 
@@ -28,7 +27,8 @@ Work is autonomous. Decide, record the decision in `docs/decisions.md` (ADR in `
 | Serve fixture app | `pnpm fixture:serve broken` · `pnpm fixture:serve fixed` |
 | Run the CLI from source | `pnpm tabsure check http://localhost:4173` |
 | Self-check the report | `pnpm selfcheck` |
-<!-- Run each command in M0 and fix this table to match package.json scripts. -->
+
+`pnpm tabsure check` (subcommands, M1-04), `pnpm fixture:serve` (fixture shop, M1) and `pnpm selfcheck` (HTML report, M4) land with the code that makes them real — see `docs/decisions.md`.
 
 Use `pnpm typecheck`, not bare `tsc`. Use `pnpm vitest`, not `npx vitest`.
 

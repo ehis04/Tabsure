@@ -29,7 +29,7 @@ Layers return `Finding[]` and evidence; they never write files. Writing happens 
 
 ## Commands
 
-| Task | Command |
-|---|---|
-| Unit tests | `pnpm vitest run packages/core` |
-| One fixture page | `pnpm test:int -- -t "<page>"` |
+| Task             | Command                         |
+| ---------------- | ------------------------------- |
+| Unit tests       | `pnpm vitest run packages/core` |
+| One fixture page | `pnpm test:int -- -t "<page>"`  |
