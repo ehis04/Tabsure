@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 const ALLOWED = [
   /^MIT($| )/i,
   /^ISC$/i,
-  /^Apache-(2\.0|License 2\.0)/i,
+  /^Apache(-2\.0| License 2\.0)/i,
   /^BSD-[23]-Clause$/i,
   /^MPL-2\.0$/i,
   /^0BSD$/i,
@@ -27,15 +27,24 @@ if (!file) {
   process.exit(2);
 }
 
+function isAllowed(licence) {
+  return ALLOWED.some((re) => re.test(licence.trim()));
+}
+
 // pnpm licenses list --json maps licence name -> package list; the recursive
 // form lists objects ({ name, versions, ... }), the flat form strings.
+// A dual licence passes when any OR-side is allowed; conjunctive (AND) forms
+// fail unless the whole licence string itself matches.
 const raw = JSON.parse(readFileSync(file, 'utf8'));
 const failures = [];
 for (const [licence, packages] of Object.entries(raw)) {
   const cleaned = licence.trim();
-  const hasAllowed = ALLOWED.some((re) => re.test(cleaned));
-  if (hasAllowed && !/GPL/i.test(cleaned)) continue;
-  if (/\bor\b/i.test(cleaned) && hasAllowed) continue; // dual licence, allowed side chosen
+  if (isAllowed(cleaned) && !/GPL/i.test(cleaned)) continue;
+  const sides = cleaned
+    .replace(/[()]/g, '')
+    .split(/\s+or\s+/i)
+    .map((s) => s.trim());
+  if (sides.length > 1 && sides.some((s) => isAllowed(s))) continue;
   const names = (Array.isArray(packages) ? packages : [])
     .map((p) => (typeof p === 'string' ? p : p?.name ?? 'unknown package'))
     .join(', ');

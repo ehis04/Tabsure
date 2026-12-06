@@ -7,9 +7,9 @@ The checks below are the ones branch protection should require on `Development` 
 | Check name | What it proves | Workflow |
 |---|---|---|
 | `check` | Typecheck, lint and unit tests pass | CI |
-| `integration` | The build works and the browser integration suite (fixture gate, determinism) passes | CI |
+| `integration` | The build works and the integration suite passes — browser smoke and CLI `--help` today; the fixture gate and determinism join from M1 | CI |
 | `licences` | No copyleft or unknown licence in production dependencies | CI |
-| `conventional-title` | The PR title is a Conventional Commit, so the squash commit on `Development` is well formed | PR title |
+| `conventional-title` | The PR title is a Conventional Commit within 72 characters, so the squash commit on `Development` is well formed | PR title |
 
 ## Commands behind the jobs
 
@@ -17,7 +17,14 @@ The checks below are the ones branch protection should require on `Development` 
 |---|---|
 | `check` | `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, `pnpm test` |
 | `integration` | `pnpm install --frozen-lockfile`, `pnpm setup:browsers`, `pnpm build`, `pnpm test:int` |
-| `licences` | `pnpm install --frozen-lockfile`, `pnpm licenses list --prod --json`, `node scripts/check-licences.mjs` |
+| `licences` | `pnpm install --frozen-lockfile`, `pnpm licenses list --prod --json -r`, `node scripts/check-licences.mjs` |
+
+To try the licence check locally, write the JSON outside the repo (the output file is not ignored):
+
+```
+pnpm licenses list --prod --json -r > /tmp/licences.json
+node scripts/check-licences.mjs /tmp/licences.json
+```
 
 A `self-check` job (Tabsure runs on its own HTML report) joins the `integration` job in M4, when the report exists.
 
