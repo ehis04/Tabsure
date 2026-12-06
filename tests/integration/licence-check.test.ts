@@ -8,7 +8,7 @@ import { expect, test } from 'vitest'
 // production tree is only MIT and would not exercise the failure paths.
 const script = join(process.cwd(), 'scripts/check-licences.mjs')
 
-async function runCheck(licences) {
+async function runCheck(licences: Record<string, unknown>) {
   const dir = mkdtempSync(join(tmpdir(), 'tabsure-licences-'))
   const file = join(dir, 'licences.json')
   writeFileSync(file, JSON.stringify(licences))
