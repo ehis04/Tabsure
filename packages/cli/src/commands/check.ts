@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { AppUnreachableError, type CheckResult, checkPage, InvalidTargetError } from '@tabsure/core'
 import type { Command } from 'commander'
+import { TOOL_VERSION } from '../version.js'
 import { formatSummary } from './summary.js'
 
 export interface CheckOptions {
@@ -22,7 +23,7 @@ export function registerCheck(program: Command): void {
     .action(async (url: string, options: CheckOptions) => {
       let result: CheckResult
       try {
-        result = await checkPage(url)
+        result = await checkPage(url, { toolVersion: TOOL_VERSION })
       } catch (error) {
         if (error instanceof InvalidTargetError) {
           process.stderr.write(`error: ${error.message}\n`)

@@ -1,13 +1,8 @@
-import { createRequire } from 'node:module'
 import { errors } from 'playwright'
 import { sortFindings } from '../findings/id.js'
 import { configHash, type RunReport, runReportSchemaV1 } from '../findings/report.js'
 import { runRulesLayer } from '../layers/rules/index.js'
 import { BrowserSession, type SessionSettings, waitForStable } from '../session/index.js'
-
-const require = createRequire(import.meta.url)
-/** The product version; the published CLI carries the same number. */
-export const TOOL_VERSION: string = (require('../package.json') as { version: string }).version
 
 /** Thrown when the target app cannot be reached (navigation-level failure). */
 export class AppUnreachableError extends Error {
@@ -26,6 +21,12 @@ export class InvalidTargetError extends Error {
 }
 
 export interface CheckPageOptions {
+  /**
+   * The product version for the report, e.g. "0.1.0". The CLI passes its own
+   * version; core does not guess it from a package file, whose location
+   * differs between source and bundled layouts.
+   */
+  toolVersion: string
   /** Determinism overrides; the walk and state layers pass their own later. */
   settings?: Partial<SessionSettings> | undefined
 }
@@ -40,7 +41,7 @@ export interface CheckResult {
  * Runs the implemented check layers on one page and assembles a v1 report.
  * Layers join as they land: rules today, the keyboard walk in M2, state in M3.
  */
-export async function checkPage(url: string, options: CheckPageOptions = {}): Promise<CheckResult> {
+export async function checkPage(url: string, options: CheckPageOptions): Promise<CheckResult> {
   const parsed = parseTarget(url)
   const session = new BrowserSession({ settings: options.settings })
   try {
@@ -53,7 +54,7 @@ export async function checkPage(url: string, options: CheckPageOptions = {}): Pr
         const { findings, axeVersion } = await runRulesLayer(page, parsed.toString())
         return {
           schemaVersion: 1,
-          tool: { name: 'tabsure', version: TOOL_VERSION },
+          tool: { name: 'tabsure', version: options.toolVersion },
           browser: { name: 'chromium', version: page.context().browser()?.version() ?? 'unknown' },
           axe: axeVersion,
           configHash: configHash({ url: parsed.toString(), layers: ['rules'] }),
