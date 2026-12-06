@@ -8,14 +8,14 @@ import {
 
 export interface SessionOptions {
   /** Determinism overrides. Only the reduced-motion check should ever pass any. */
-  settings?: Partial<SessionSettings>
+  settings?: Partial<SessionSettings> | undefined
   /**
    * Inject the animations-off stylesheet. Default true; the reduced-motion
    * check (2.3.3) opens its own session with this off.
    */
-  animationsOff?: boolean
+  animationsOff?: boolean | undefined
   /** Chromium launch arguments. Defaults are deterministic enough to stay empty. */
-  launchArgs?: string[]
+  launchArgs?: string[] | undefined
 }
 
 /**

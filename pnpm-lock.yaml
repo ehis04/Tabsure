@@ -206,6 +206,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@tabsure/core':
+        specifier: workspace:*
+        version: link:../core
       commander:
         specifier: 15.1.0
         version: 15.1.0
