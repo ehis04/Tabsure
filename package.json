@@ -15,7 +15,8 @@
     "lint:fix": "biome check --write .",
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration",
-    "tabsure": "node packages/cli/dist/main.js"
+    "tabsure": "node packages/cli/dist/main.js",
+    "build:schemas": "pnpm --filter @tabsure/core build && node scripts/build-schemas.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
