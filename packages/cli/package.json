@@ -1,9 +1,13 @@
 {
-  "name": "tabsure",
-  "version": "0.0.0",
-  "type": "module",
   "bin": {
     "tabsure": "./dist/main.js"
+  },
+  "dependencies": {
+    "commander": "15.1.0",
+    "@tabsure/core": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
   },
   "exports": {
     ".": {
@@ -11,14 +15,11 @@
       "default": "./dist/index.js"
     }
   },
-  "engines": {
-    "node": ">=24"
-  },
+  "name": "tabsure",
   "scripts": {
     "build": "tsup src/main.ts src/index.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
-  "dependencies": {
-    "commander": "15.1.0"
-  }
+  "type": "module",
+  "version": "0.0.0"
 }
