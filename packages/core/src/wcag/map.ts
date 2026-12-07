@@ -259,7 +259,13 @@ export interface RuleDefinition {
  * Tabsure's own rules, registered as checks land (axe rules are converted
  * directly from axe results and never registered here).
  */
-export const RULES: ReadonlyMap<string, RuleDefinition> = new Map()
+export const RULES: ReadonlyMap<string, RuleDefinition> = new Map([
+  [
+    'walk/unreachable',
+    { id: 'walk/unreachable', layer: 'walk', wcag: ['2.1.1'], kind: 'violation' },
+  ],
+  ['walk/trap', { id: 'walk/trap', layer: 'walk', wcag: ['2.1.2'], kind: 'violation' }],
+])
 
 /** Throws on an unknown rule id. */
 export function getRule(id: string): RuleDefinition {

@@ -41,6 +41,8 @@ export interface InteractiveCandidate {
   /** Evidence only; never part of a stable id. */
   selector: string
   backendNodeId: number
+  /** Document-order position; used to reason about what a trap cut off. */
+  scanIndex: number
   reasons: readonly CandidateReason[]
   /** True when this is an event-delegation container, not a control. */
   delegated: boolean
@@ -232,6 +234,7 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
       locatorKey: buildLocatorKey(draft),
       selector: draft.selector,
       backendNodeId: draft.backendNodeId,
+      scanIndex: draft.scanIndex === Number.MAX_SAFE_INTEGER ? -1 : draft.scanIndex,
       reasons: [...draft.reasons].sort(),
       delegated: draft.delegated ?? false,
     }))

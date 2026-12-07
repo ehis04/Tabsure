@@ -4,6 +4,7 @@ export {
   discoverCandidates,
   type InteractiveCandidate,
 } from './candidates.js'
+export { detectTrap, detectUnreachable } from './checks.js'
 export { LANDMARK_ROLES } from './landmarks.js'
 export { describeAllElements } from './selector.js'
 export {
