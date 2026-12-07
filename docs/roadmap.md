@@ -128,4 +128,4 @@ M2 and M3 can run in parallel after M1. The fixture app grows in every milestone
 
 ## Release cadence before v1.0
 
-Release PRs into `main` at the end of M1 (`v0.1.0`, GitHub Release only), M3 (`v0.2.0`), M4 (`v0.3.0`) and M5 (`v0.4.0`). npm publishing starts at the first release after the npm account and approval steps are done. Until then, releases are GitHub Releases with the packed tarball attached.
+Release PRs into `main` at the end of M1 (`v0.1.0`, GitHub Release only), M3 (`v0.2.0`), M4 (`v0.3.0`) and M5 (`v0.4.0`). npm publishing starts at the first release after the npm account and approval steps are done. Until the CLI bundles the workspace packages (#51), releases carry a source archive rather than a packed npm tarball that would still reference workspace dependencies and fail to install.
