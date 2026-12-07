@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { type CheckResult, checkPage } from '../../packages/core/src/index.js'
+import { type ServedStatic, serveStatic } from './helpers/serve-static.js'
 
 /**
  * The fixture gate: the broken build must produce exactly the findings the
@@ -36,73 +36,20 @@ function expectedRulesFor(page: string): Set<string> {
   return rules
 }
 
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.svg': 'image/svg+xml',
-  '.json': 'application/json',
-  '.woff2': 'font/woff2',
-}
-
-/** Serves a built fixture flavour with SPA fallback. */
-async function serveFixture(flavour: 'broken' | 'fixed'): Promise<{ server: Server; url: string }> {
-  const root = join(process.cwd(), 'fixtures/shop/dist', flavour)
-  if (!existsSync(join(root, 'index.html'))) {
-    throw new Error(`fixture build missing: ${root} — run pnpm build first`)
-  }
-  const shell = readFileSync(join(root, 'index.html'))
-  return new Promise((accept) => {
-    const server = createServer((req, res) => {
-      // Resolve inside root only: `..` in the URL must never reach the
-      // filesystem, and only regular files are served (no directory
-      // listings, no EISDIR crashes on /assets).
-      const withoutQuery = (req.url ?? '/').split('?')[0] ?? '/'
-      const candidate = resolve(root, `.${decodeURIComponent(withoutQuery)}`)
-      const inside =
-        isAbsolute(candidate) &&
-        (candidate === root || relative(root, candidate).startsWith('..') === false)
-      if (inside) {
-        let stat: ReturnType<typeof statSync> | undefined
-        try {
-          stat = statSync(candidate)
-        } catch {
-          stat = undefined
-        }
-        if (stat?.isFile() === true) {
-          res.writeHead(200, {
-            'content-type': MIME[extname(candidate)] ?? 'application/octet-stream',
-          })
-          res.end(readFileSync(candidate))
-          return
-        }
-      }
-      // SPA fallback: any unknown route is the app shell.
-      res.writeHead(200, { 'content-type': MIME['.html'] ?? 'text/html' })
-      res.end(shell)
-    })
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address !== null ? address.port : 0
-      accept({ server, url: `http://127.0.0.1:${port}` })
-    })
-  })
-}
-
-const servers: Server[] = []
+const served: ServedStatic[] = []
 let brokenUrl = ''
 let fixedUrl = ''
 
 beforeAll(async () => {
-  const broken = await serveFixture('broken')
-  const fixed = await serveFixture('fixed')
-  servers.push(broken.server, fixed.server)
+  const broken = await serveStatic('fixtures/shop/dist/broken')
+  const fixed = await serveStatic('fixtures/shop/dist/fixed')
+  served.push(broken, fixed)
   brokenUrl = broken.url
   fixedUrl = fixed.url
 })
 
 afterAll(() => {
-  for (const server of servers) server.close()
+  for (const s of served) s.server.close()
 })
 
 async function runAll(baseUrl: string): Promise<CheckResult[]> {

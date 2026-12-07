@@ -3,6 +3,7 @@
 
 export * from './findings/index.js'
 export * from './layers/rules/index.js'
+export * from './layers/walk/index.js'
 export * from './run/index.js'
 export * from './session/index.js'
 export * from './wcag/map.js'
