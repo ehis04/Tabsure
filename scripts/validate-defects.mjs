@@ -8,6 +8,17 @@ import { parse } from 'yaml'
 
 const LAYERS = ['rules', 'walk', 'journey', 'state']
 const file = join(process.cwd(), 'fixtures/defects.yaml')
+// The criteria the engine knows, read from the single source of truth
+// (packages/core/src/wcag/map.ts) as text, so this script needs no build step.
+const mapSource = readFileSync(join(process.cwd(), 'packages/core/src/wcag/map.ts'), 'utf8')
+const knownCriteria = new Set()
+for (const match of mapSource.matchAll(/'(\d+\.\d+\.\d{1,2})'/g)) {
+  knownCriteria.add(match[1])
+}
+if (knownCriteria.size < 80) {
+  console.error(`✖ could not read WCAG criteria from packages/core/src/wcag/map.ts (found ${knownCriteria.size})`)
+  process.exit(2)
+}
 const doc = parse(readFileSync(file, 'utf8'))
 
 const failures = []
@@ -34,8 +45,16 @@ if (!Array.isArray(doc.defects) || doc.defects.length === 0) {
     if (typeof defect.component !== 'string' || defect.component.length === 0) {
       fail(`${where}: component missing`)
     }
-    if (!Array.isArray(defect.wcag) || defect.wcag.length === 0) {
-      fail(`${where}: wcag must be a non-empty list`)
+    if (
+      !Array.isArray(defect.wcag) ||
+      defect.wcag.length === 0 ||
+      !defect.wcag.every((id) => typeof id === 'string')
+    ) {
+      fail(`${where}: wcag must be a non-empty list of strings`)
+    } else {
+      for (const id of defect.wcag) {
+        if (!knownCriteria.has(id)) fail(`${where}: unknown WCAG criterion ${id}`)
+      }
     }
     if (!LAYERS.includes(defect.layer)) fail(`${where}: layer must be one of ${LAYERS.join(', ')}`)
     if (typeof defect.expectedRule !== 'string' || defect.expectedRule.length === 0) {

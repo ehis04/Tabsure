@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40" role="img">
+  <rect width="120" height="40" rx="6" fill="#1f4fd1"/>
+  <text x="12" y="26" font-family="system-ui, sans-serif" font-size="16" fill="#ffffff">Tabsure</text>
+  <circle cx="100" cy="20" r="8" fill="none" stroke="#ffffff" stroke-width="2"/>
+</svg>

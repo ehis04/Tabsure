@@ -1,13 +1,31 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { defectEnabled } from '../defects.js'
 import { Header } from '../Header.js'
+import { PRODUCTS } from './ProductList.js'
 
 export function Product() {
   const missingAlt = defectEnabled('logo-alt-missing')
   const unnamedButton = defectEnabled('add-to-basket-unnamed')
   const unannouncedStatus = defectEnabled('basket-status-unannounced')
   const [added, setAdded] = useState(false)
+
+  const { id } = useParams()
+  const product = PRODUCTS.find((candidate) => candidate.id === id)
+
+  if (product === undefined) {
+    return (
+      <>
+        <Header />
+        <main id="main">
+          <h1>Product not found</h1>
+          <p>
+            <Link to="/">Back to products</Link>
+          </p>
+        </main>
+      </>
+    )
+  }
 
   return (
     <>
@@ -19,9 +37,9 @@ export function Product() {
         ) : (
           <img src="/logo.svg" alt="Tabsure Shop" width="120" height="40" />
         )}
-        <h1>Thermal Mug</h1>
-        <p>Keeps drinks hot for eight hours. Comes with a spill-proof lid.</p>
-        <p className="price">18.00 EUR</p>
+        <h1>{product.name}</h1>
+        <p>Small, useful, and built to last. Free delivery over 30 EUR.</p>
+        <p className="price">{product.price} EUR</p>
         <p>
           {unnamedButton ? (
             /* Defect add-to-basket-unnamed: icon-only, no accessible name. */

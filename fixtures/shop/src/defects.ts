@@ -2,7 +2,7 @@
  * The defect switchboard. The build flag VITE_DEFECTS bakes in which seeded
  * defects are present: `all`, `none`, or a comma-separated id list. Never
  * "fix" a defect in a component — switch it here, and make sure it has an
- * entry in ../defects.yaml.
+ * entry in ../../defects.yaml.
  */
 const raw: string = import.meta.env.VITE_DEFECTS ?? 'none'
 const enabled: ReadonlySet<string> =

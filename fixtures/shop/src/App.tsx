@@ -7,7 +7,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<ProductList />} />
-      <Route path="/products/123" element={<Product />} />
+      <Route path="/products/:id" element={<Product />} />
       <Route path="/basket" element={<Basket />} />
     </Routes>
   )
