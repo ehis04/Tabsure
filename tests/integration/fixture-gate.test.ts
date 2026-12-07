@@ -26,10 +26,23 @@ const catalogue = parse(readFileSync(join(process.cwd(), 'fixtures/defects.yaml'
 
 const PAGES = ['/', '/products/123', '/basket']
 
+/**
+ * The rules the engine currently runs; the gate asserts these only. Each
+ * check-landing PR extends the set; a catalogue entry whose expectedRule is
+ * not implemented yet is invisible to the gate until its check lands.
+ */
+const IMPLEMENTED_RULES = new Set(['axe/*', 'walk/unreachable', 'walk/trap'])
+
+function isImplemented(ruleId: string): boolean {
+  return [...IMPLEMENTED_RULES].some((pattern) =>
+    pattern.endsWith('/*') ? ruleId.startsWith(pattern.slice(0, -1)) : ruleId === pattern,
+  )
+}
+
 function expectedRulesFor(page: string): Set<string> {
   const rules = new Set<string>()
   for (const defect of catalogue.defects) {
-    if (defect.layer === 'rules' && defect.pages.includes(page)) {
+    if (isImplemented(defect.expectedRule) && defect.pages.includes(page)) {
       rules.add(defect.expectedRule)
     }
   }

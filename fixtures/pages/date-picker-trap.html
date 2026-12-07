@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Date picker that traps</title></head>
+<body><main>
+  <h1>Choose a delivery day</h1>
+  <p><a href="#before">Link before the picker</a></p>
+  <div id="picker" role="group" aria-label="Delivery day">
+    <button type="button" id="d1">Mon 7</button>
+    <button type="button" id="d2">Tue 8</button>
+    <button type="button" id="d3">Wed 9</button>
+  </div>
+  <p><a href="#after">Link after the picker</a></p>
+  <script>
+    // Defect: Tab inside the picker cycles forever and Escape does nothing.
+    const picker = document.getElementById('picker')
+    picker.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab' || event.key === 'Escape') {
+        event.preventDefault()
+        const cells = [document.getElementById('d1'), document.getElementById('d2'), document.getElementById('d3')]
+        const current = cells.indexOf(document.activeElement)
+        const next = event.shiftKey ? (current + cells.length - 1) % cells.length : (current + 1) % cells.length
+        cells[next].focus()
+      }
+    })
+  </script>
+</main></body></html>

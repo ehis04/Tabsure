@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Legitimate modal dialog</title></head>
+<body>
+<main>
+  <h1>Dialog that may contain focus</h1>
+  <p><a href="#before">Link before the dialog</a></p>
+  <div role="dialog" aria-modal="true" aria-label="Choose a plan" id="dlg">
+    <button type="button" id="p1">Basic</button>
+    <button type="button" id="p2">Plus</button>
+  </div>
+  <p><a href="#after">Link after the dialog</a></p>
+  <script>
+    // A conforming modal: focus starts inside, Tab stays inside (the
+    // background is inert), Escape closes. The dialog containing focus is
+    // correct behaviour, not a trap.
+    document.getElementById('p1').focus()
+    const dialog = document.getElementById('dlg')
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        const buttons = dialog.querySelectorAll('button')
+        const current = [...buttons].indexOf(document.activeElement)
+        const next = event.shiftKey
+          ? (current + buttons.length - 1) % buttons.length
+          : (current + 1) % buttons.length
+        buttons[next].focus()
+      }
+      if (event.key === 'Escape') dialog.remove()
+    })
+  </script>
+</main></body></html>

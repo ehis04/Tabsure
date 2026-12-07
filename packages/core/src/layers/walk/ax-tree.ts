@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from 'playwright'
-import { LANDMARK_ROLES } from './landmarks.js'
+import { COMPOSITE_ROLES, LANDMARK_ROLES } from './landmarks.js'
 
 /**
  * The shared accessibility-tree index: one CDP snapshot of the AX tree and
@@ -17,6 +17,11 @@ export interface AxNode {
   name?: { value?: string }
 }
 
+export interface CompositeAncestor {
+  backendNodeId: number
+  role: string
+}
+
 export interface AxIndex {
   /** Element backend node ids in document order (aligned with querySelectorAll('*')). */
   backendByOrder: number[]
@@ -27,6 +32,8 @@ export interface AxIndex {
   byBackend: Map<number, AxNode>
   landmarkOf: (node: AxNode) => string
   siblingIndexOf: (node: AxNode) => number
+  /** Nearest composite ancestor (radiogroup, tablist, ...) or null. */
+  compositeAncestorOf: (node: AxNode) => CompositeAncestor | null
   detach: () => Promise<void>
 }
 
@@ -98,6 +105,27 @@ export async function buildAxIndex(page: Page): Promise<AxIndex> {
     siblingIndex.set(node.nodeId, next)
   }
 
+  const compositeCache = new Map<string, CompositeAncestor | null>()
+  const compositeAncestorOf = (node: AxNode): CompositeAncestor | null => {
+    if (compositeCache.has(node.nodeId)) return compositeCache.get(node.nodeId) ?? null
+    let found: CompositeAncestor | null = null
+    let current: AxNode | undefined =
+      node.parentId === undefined ? undefined : byNodeId.get(node.parentId)
+    while (current !== undefined) {
+      const role = current.role?.value
+      if (role !== undefined && COMPOSITE_ROLES.has(role)) {
+        found =
+          current.backendDOMNodeId === undefined
+            ? null
+            : { backendNodeId: current.backendDOMNodeId, role }
+        break
+      }
+      current = current.parentId === undefined ? undefined : byNodeId.get(current.parentId)
+    }
+    compositeCache.set(node.nodeId, found)
+    return found
+  }
+
   return {
     backendByOrder,
     backendToScan,
@@ -106,6 +134,7 @@ export async function buildAxIndex(page: Page): Promise<AxIndex> {
     byBackend,
     landmarkOf,
     siblingIndexOf: (node) => siblingIndex.get(node.nodeId) ?? 0,
+    compositeAncestorOf,
     detach: () => client.detach(),
   }
 }

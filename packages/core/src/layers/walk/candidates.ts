@@ -1,6 +1,7 @@
 import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
-import { buildAxIndex } from './ax-tree.js'
+import { buildAxIndex, type CompositeAncestor } from './ax-tree.js'
+import { COMPOSITE_CHILD_ROLES } from './landmarks.js'
 import { describeAllElements } from './selector.js'
 
 /**
@@ -41,9 +42,13 @@ export interface InteractiveCandidate {
   /** Evidence only; never part of a stable id. */
   selector: string
   backendNodeId: number
+  /** Document-order position; used to reason about what a trap cut off. */
+  scanIndex: number
   reasons: readonly CandidateReason[]
   /** True when this is an event-delegation container, not a control. */
   delegated: boolean
+  /** Nearest composite ancestor, for arrow-key reachability reasoning. */
+  composite: CompositeAncestor | null
 }
 
 const INTERACTIVE_ROLES = new Set([
@@ -224,6 +229,12 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
         onlyListener && draft.name === '' && hasCandidateDescendant(draft.backendNodeId)
     }
 
+    const compositeFor = (backendNodeId: number, role: string): CompositeAncestor | null => {
+      if (!COMPOSITE_CHILD_ROLES.has(role)) return null
+      const axNode = byBackend.get(backendNodeId)
+      if (axNode === undefined) return null
+      return index.compositeAncestorOf(axNode)
+    }
     return orderedDrafts.map((draft) => ({
       role: draft.role,
       name: draft.name,
@@ -232,8 +243,10 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
       locatorKey: buildLocatorKey(draft),
       selector: draft.selector,
       backendNodeId: draft.backendNodeId,
+      scanIndex: draft.scanIndex === Number.MAX_SAFE_INTEGER ? -1 : draft.scanIndex,
       reasons: [...draft.reasons].sort(),
       delegated: draft.delegated ?? false,
+      composite: compositeFor(draft.backendNodeId, draft.role),
     }))
   } finally {
     await index.detach()

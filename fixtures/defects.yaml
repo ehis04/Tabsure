@@ -73,6 +73,16 @@ defects:
     axeDetectable: false
     source: designed
 
+  - id: delivery-picker-trap
+    description: The delivery day picker captures Tab and Escape, so a keyboard user cannot leave it
+    component: ProductPage delivery picker
+    wcag: ["2.1.2"]
+    pages: ["/products/123"]
+    layer: walk
+    expectedRule: walk/trap
+    axeDetectable: false
+    source: designed
+
   - id: basket-status-unannounced
     description: The "Added to basket" status message is not in a live region, so screen readers do not announce it
     component: ProductPage status

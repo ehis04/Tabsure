@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Composites with arrow keys</title></head>
+<body>
+<main>
+  <h1>Arrow-key composites</h1>
+  <fieldset>
+    <legend>Delivery speed</legend>
+    <input type="radio" name="speed" id="r1" value="standard" checked>
+    <label for="r1">Standard</label>
+    <input type="radio" name="speed" id="r2" value="express">
+    <label for="r2">Express</label>
+    <input type="radio" name="speed" id="r3" value="nextday">
+    <label for="r3">Next day</label>
+  </fieldset>
+  <div role="tablist" aria-label="Sections" id="tabs">
+    <button type="button" role="tab" id="t1" aria-selected="true" tabindex="0">Details</button>
+    <button type="button" role="tab" id="t2" aria-selected="false" tabindex="-1">Reviews</button>
+    <button type="button" role="tab" id="t3" aria-selected="false" tabindex="-1">Shipping</button>
+  </div>
+  <div id="panel" role="tabpanel" tabindex="0">Details panel</div>
+  <script>
+    // Roving tabindex per the ARIA Authoring Practices: arrows move
+    // between tabs, Tab leaves the tablist entirely.
+    const tabs = document.querySelectorAll('#tabs [role="tab"]')
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          const next = (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length
+          tabs[next].focus()
+        }
+      })
+    })
+  </script>
+</main></body></html>

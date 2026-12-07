@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
-import { buildAxIndex } from './ax-tree.js'
+import { buildAxIndex, type CompositeAncestor } from './ax-tree.js'
 import { describeAllElements } from './selector.js'
 
 /**
@@ -22,7 +22,27 @@ export interface FocusStop {
   /** Evidence only; never part of a stable id. */
   selector: string
   backendNodeId: number
+  /** Document-order position; used to reason about what a trap cut off. */
+  scanIndex: number
+  /** Nearest composite ancestor, for arrow-key reachability reasoning. */
+  composite: CompositeAncestor | null
   box: { x: number; y: number; width: number; height: number }
+}
+
+export interface Revisit {
+  /** The element focus returned to. */
+  backendNodeId: number
+  /** The order of its first appearance in the path. */
+  order: number
+}
+
+export interface TrapProbe {
+  /** The stops focus cycles within (a suffix of the path). */
+  window: readonly FocusStop[]
+  /** Escape from inside the cycle left focus in the window. */
+  escapeStays: boolean
+  /** Shift+Tab from inside the cycle left focus in the window. */
+  shiftTabStays: boolean
 }
 
 export interface WalkResult {
@@ -36,6 +56,10 @@ export interface WalkResult {
   leftDocument: boolean
   /** True when the walk hit maxTabs without a cycle: the path is truncated. */
   maxTabsReached: boolean
+  /** The element focus returned to, when the cycle was a revisit. */
+  revisited: Revisit | null
+  /** Behavioural probe data when the revisit was mid-path (a possible trap). */
+  trap: TrapProbe | null
 }
 
 export interface WalkOptions {
@@ -84,7 +108,33 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
     let cycleDetected = false
     let leftDocument = false
     let maxTabsReached = false
+    let revisited: Revisit | null = null
+    let trap: TrapProbe | null = null
     let tabs = 0
+
+    /**
+     * Presses a key from inside a focus cycle and reports whether focus
+     * stays within the cycle's elements. Confirms traps behaviourally: a
+     * real trap holds focus through Escape and Shift+Tab.
+     */
+    const probeStaysIn = async (
+      windowIds: ReadonlySet<number>,
+      key: 'Escape' | 'Shift+Tab',
+    ): Promise<boolean> => {
+      await page.keyboard.press(key)
+      const scanIndex = await page.evaluate(() => {
+        const el = document.activeElement
+        if (el === null) return null
+        const all = document.querySelectorAll('*')
+        for (let i = 0; i < all.length; i++) {
+          if (all[i] === el) return i
+        }
+        return null
+      })
+      if (scanIndex === null) return false
+      const backendNodeId = index.backendByOrder[scanIndex]
+      return backendNodeId !== undefined && windowIds.has(backendNodeId)
+    }
 
     // Start from a known place. Focusing the body is a no-op (it is not
     // focusable), so blur whatever holds focus instead — autofocus pages
@@ -126,6 +176,27 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
       if (backendNodeId === undefined) continue
       if (seen.has(backendNodeId)) {
         cycleDetected = true
+        const order = seen.get(backendNodeId) ?? 0
+        revisited = { backendNodeId, order }
+        if (order > 0) {
+          // A mid-path revisit may be a focus trap. Modal dialogs are
+          // allowed to contain focus, so a cycle inside one is not probed.
+          // (An order-0 revisit is treated as the page's natural wrap: a
+          // page whose entire tabbability is one trapping widget is a
+          // documented limitation — there is nothing else to compare the
+          // cycle against.)
+          const window = stops.slice(order)
+          const windowIds = new Set(window.map((stop) => stop.backendNodeId))
+          if (
+            !window.some((stop) => stop.landmark === 'dialog' || stop.landmark === 'alertdialog')
+          ) {
+            trap = {
+              window,
+              escapeStays: await probeStaysIn(windowIds, 'Escape'),
+              shiftTabStays: await probeStaysIn(windowIds, 'Shift+Tab'),
+            }
+          }
+        }
         break
       }
       seen.set(backendNodeId, stops.length)
@@ -148,6 +219,8 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         // stops and candidates mint identical keys.
         locatorKey: '',
         backendNodeId,
+        scanIndex: probe.scanIndex,
+        composite: axNode === undefined ? null : index.compositeAncestorOf(axNode),
         box: probe.box,
       })
     }
@@ -169,7 +242,15 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
       maxTabsReached = true
     }
 
-    return { stops, totalTabs: tabs, cycleDetected, leftDocument, maxTabsReached }
+    return {
+      stops,
+      totalTabs: tabs,
+      cycleDetected,
+      leftDocument,
+      maxTabsReached,
+      revisited,
+      trap,
+    }
   } finally {
     await index.detach()
   }
