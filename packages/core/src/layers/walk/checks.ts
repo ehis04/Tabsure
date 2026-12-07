@@ -1,6 +1,7 @@
 import { findingId, targetId } from '../../findings/id.js'
 import type { Finding } from '../../findings/model.js'
 import type { InteractiveCandidate } from './candidates.js'
+import { COMPOSITE_ROLES } from './landmarks.js'
 import type { WalkResult } from './walk.js'
 
 /**
@@ -14,24 +15,50 @@ function sortedById(findings: Finding[]): Finding[] {
   return findings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
-/** Candidates the walk never focused: reachable by pointer, not by key. */
+/**
+ * Candidates the completed focus path never focused: reachable by
+ * pointer, not by key.
+ *
+ * Honesty rules, because a Tab-only walk is not the whole of keyboard
+ * reachability (the ARIA Authoring Practices give composites arrow keys):
+ * - Composite containers (radiogroup, tablist, menu, ...) are never Tab
+ *   targets themselves; their children are the operable controls.
+ * - A composite child is keyboard-reachable when the walk entered its
+ *   composite at all — arrows move within it from the first Tab stop.
+ * - A mid-path cycle (a confirmed trap, or a dialog that legitimately
+ *   contains focus) ends the walk early: everything after the cycle is a
+ *   consequence, not an independent finding.
+ * - A truncated walk (maxTabs reached) proves nothing about the tail:
+ *   no unreachable findings at all.
+ */
 export function detectUnreachable(
   url: string,
   candidates: readonly InteractiveCandidate[],
   walk: WalkResult,
 ): Finding[] {
+  if (walk.maxTabsReached) return []
   const visited = new Set(walk.stops.map((stop) => stop.backendNodeId))
-  // A confirmed trap ends the walk early: everything after the trap is
-  // unreachable as a CONSEQUENCE of the trap, and the trap finding is the
-  // actionable one, so those controls are not reported separately.
-  const trapEndScan =
-    walk.trap === null ? null : Math.max(...walk.trap.window.map((s) => s.scanIndex))
+  const enteredComposites = new Set(walk.stops.map((stop) => stop.composite?.backendNodeId ?? -1))
+  // A mid-path revisit (order > 0) ends the walk inside a cycle: a trap or
+  // a legitimately focus-containing dialog. Order 0 is the page's natural
+  // wrap; a whole-page trap is a documented limitation.
+  const cycleEndScan =
+    walk.revisited !== null && walk.revisited.order > 0
+      ? Math.max(...walk.stops.slice(walk.revisited.order).map((stop) => stop.scanIndex))
+      : null
+
   const tid = targetId(url)
   const findings: Finding[] = []
   for (const candidate of candidates) {
     if (candidate.delegated) continue
+    if (COMPOSITE_ROLES.has(candidate.role)) continue
     if (visited.has(candidate.backendNodeId)) continue
-    if (trapEndScan !== null && candidate.scanIndex > trapEndScan) continue
+    if (candidate.composite !== null && enteredComposites.has(candidate.composite.backendNodeId)) {
+      // The walk entered the composite; arrows reach this child from there.
+      continue
+    }
+    if (cycleEndScan !== null && candidate.scanIndex > cycleEndScan) continue
+
     const described =
       candidate.name !== ''
         ? `A keyboard user cannot reach "${candidate.name}". It responds to the pointer but never receives keyboard focus.`
@@ -66,9 +93,10 @@ export function detectUnreachable(
 
 /**
  * A focus trap: the path revisited an element mid-path (not the first
- * stop), the cycle is not inside a modal dialog, and the walk's behavioural
- * probes confirmed neither Escape nor Shift+Tab releases focus from the
- * cycle. One finding per trap, anchored at the element focus returns to.
+ * stop), the cycle is not inside a modal dialog (dialog or alertdialog
+ * landmarks), and the walk's behavioural probes confirmed neither Escape
+ * nor Shift+Tab releases focus from the cycle. One finding per trap,
+ * anchored at the element focus returns to.
  */
 export function detectTrap(url: string, walk: WalkResult): Finding[] {
   if (!walk.cycleDetected || walk.trap === null) return []

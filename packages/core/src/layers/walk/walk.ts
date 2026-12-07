@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
-import { buildAxIndex } from './ax-tree.js'
+import { buildAxIndex, type CompositeAncestor } from './ax-tree.js'
 import { describeAllElements } from './selector.js'
 
 /**
@@ -24,6 +24,8 @@ export interface FocusStop {
   backendNodeId: number
   /** Document-order position; used to reason about what a trap cut off. */
   scanIndex: number
+  /** Nearest composite ancestor, for arrow-key reachability reasoning. */
+  composite: CompositeAncestor | null
   box: { x: number; y: number; width: number; height: number }
 }
 
@@ -179,6 +181,10 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         if (order > 0) {
           // A mid-path revisit may be a focus trap. Modal dialogs are
           // allowed to contain focus, so a cycle inside one is not probed.
+          // (An order-0 revisit is treated as the page's natural wrap: a
+          // page whose entire tabbability is one trapping widget is a
+          // documented limitation — there is nothing else to compare the
+          // cycle against.)
           const window = stops.slice(order)
           const windowIds = new Set(window.map((stop) => stop.backendNodeId))
           if (
@@ -214,6 +220,7 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         locatorKey: '',
         backendNodeId,
         scanIndex: probe.scanIndex,
+        composite: axNode === undefined ? null : index.compositeAncestorOf(axNode),
         box: probe.box,
       })
     }

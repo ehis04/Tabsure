@@ -17,7 +17,14 @@ and anyone navigating by keyboard for speed or preference.
 
 Tabsure lists every element a mouse user could operate (accessibility-tree
 roles, pointer listeners, pointer styling) and walks the page with Tab. Any
-operable element the walk never focuses is unreachable by keyboard.
+operable element the walk never focuses is unreachable by key — with these
+honest exceptions, because a Tab-only walk is not the whole of keyboard
+reachability: composite widgets (radio groups, tab lists, menus, list boxes)
+move focus with arrow keys from their first Tab stop, so their unvisited
+children are reachable, and their containers are never Tab targets. When a
+confirmed trap ends the walk early, reachability beyond the trap is
+unreported: the trap finding is the actionable one. A page whose entire tab
+order exceeds the walk's limit produces no unreachable findings at all.
 
 ## Fix direction
 

@@ -44,6 +44,55 @@ test('a clickable div is unreachable; a modal dialog cycle is not a trap', async
   }
 })
 
+test('a legitimate modal dialog is never a trap and never orphans the page', async () => {
+  const session = new BrowserSession()
+  const served = await serveStatic('fixtures/pages', 'native-button.html')
+  try {
+    await session.withPage(async (page) => {
+      await page.goto(`${served.url}/modal-dialog.html`)
+      await waitForStable(page)
+      const candidates = await discoverCandidates(page)
+      const walk = await tabWalk(page, { maxTabs: 30 })
+      // Focus is caged inside the dialog by design: the mid-path cycle is
+      // inside a dialog landmark, so it is not probed and not a trap.
+      expect(detectTrap(URL, walk)).toEqual([])
+      // The dialog cycle ends the walk early: the link after it is a
+      // consequence, not an unreachable finding of its own.
+      const findings = detectUnreachable(URL, candidates, walk)
+      expect(findings.some((f) => f.element.selector.includes('after'))).toBe(false)
+      // The dialog buttons were visited, so nothing inside is reported.
+      expect(
+        findings.some((f) => f.element.selector === '#p1' || f.element.selector === '#p2'),
+      ).toBe(false)
+    })
+  } finally {
+    await session.close()
+    served.server.close()
+  }
+})
+
+test('composites with arrow keys produce no false unreachable findings', async () => {
+  const session = new BrowserSession()
+  const served = await serveStatic('fixtures/pages', 'native-button.html')
+  try {
+    await session.withPage(async (page) => {
+      await page.goto(`${served.url}/composite-controls.html`)
+      await waitForStable(page)
+      const candidates = await discoverCandidates(page)
+      const walk = await tabWalk(page, { maxTabs: 30 })
+      const findings = detectUnreachable(URL, candidates, walk)
+      // The unchecked radios and the unselected tabs are arrow-key
+      // reachable inside composites the walk entered; the tablist container
+      // is never a Tab target. Nothing on this page is unreachable.
+      expect(findings).toEqual([])
+      expect(detectTrap(URL, walk)).toEqual([])
+    })
+  } finally {
+    await session.close()
+    served.server.close()
+  }
+})
+
 test('a date picker that captures Tab and Escape is a trap', async () => {
   const session = new BrowserSession()
   const served = await serveStatic('fixtures/pages', 'date-picker-clean.html')
