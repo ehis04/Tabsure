@@ -1,0 +1,76 @@
+# CI. Runs on PRs into Development and main, and on pushes to Development.
+# Required check names for branch protection are listed in docs/ci.md.
+name: CI
+
+on:
+  pull_request:
+    branches: [Development, main]
+  push:
+    branches: [Development]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Forbid fixed sleeps in engine code
+        run: |
+          if grep -rn "waitForTimeout" --include="*.ts" packages/ tests/; then
+            echo "waitForTimeout found: engine code waits on conditions, never fixed durations" >&2
+            exit 1
+          fi
+      - run: pnpm fixtures:validate
+      - run: pnpm test
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          # setup:browsers (in package.json) decides what gets installed, so
+          # the key hashes both files; restore-keys softens stale-key misses.
+          key: pw-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
+          restore-keys: |
+            pw-${{ runner.os }}-
+      - run: pnpm setup:browsers
+      - run: pnpm build
+      - run: pnpm test:int
+      # The self-check job (Tabsure runs on its own HTML report) joins this
+      # workflow in M4, when the report exists.
+
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm licenses list --prod --json -r > licences.json
+      - run: node scripts/check-licences.mjs licences.json

@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - fixtures/shop
+
+# pnpm 12 blocks dependency build scripts by default; tsup needs esbuild's
+# postinstall (it links the platform binary). Nothing else may run scripts.
+allowBuilds:
+  esbuild: true

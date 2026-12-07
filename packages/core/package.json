@@ -1,0 +1,21 @@
+{
+  "name": "@tabsure/core",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "playwright": "1.65.2",
+    "zod": "4.6.7",
+    "@axe-core/playwright": "4.14.1",
+    "axe-core": "4.14.1"
+  }
+}
