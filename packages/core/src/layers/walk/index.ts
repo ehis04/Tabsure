@@ -5,6 +5,7 @@ export {
   type InteractiveCandidate,
 } from './candidates.js'
 export { LANDMARK_ROLES } from './landmarks.js'
+export { describeAllElements } from './selector.js'
 export {
   type FocusStop,
   focusOverlayScreenshot,

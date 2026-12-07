@@ -1,13 +1,15 @@
 import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
 import { buildAxIndex } from './ax-tree.js'
+import { describeAllElements } from './selector.js'
 
 /**
  * The tab walk: press Tab like a keyboard user, recording every focus stop
  * the way assistive technology would describe it — role, accessible name,
- * landmark, position — plus the geometry for the overlay evidence. Stops on
- * a focus cycle or after `maxTabs`. Never uses sleeps: each stop waits on
- * the active element actually changing.
+ * landmark, position — plus page-anchored geometry for the overlay
+ * evidence. Stops on a focus cycle or after `maxTabs`. Boxes are captured
+ * page-anchored (viewport rect + scroll) so evidence matches fullPage
+ * screenshots whatever the scroll position was during the walk.
  */
 
 export interface FocusStop {
@@ -32,6 +34,8 @@ export interface WalkResult {
   cycleDetected: boolean
   /** True when focus never left the document body (nothing tabbable). */
   leftDocument: boolean
+  /** True when the walk hit maxTabs without a cycle: the path is truncated. */
+  maxTabsReached: boolean
 }
 
 export interface WalkOptions {
@@ -45,27 +49,7 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
   const index = await buildAxIndex(page)
   try {
     // The selector evidence, computed once for every element.
-    const selectorByIndex = await page.evaluate(() => {
-      const describe = (el: Element): string => {
-        if (el.id !== '') return `#${el.id}`
-        const chain: string[] = []
-        let current: Element | null = el
-        while (current !== null && chain.length < 4) {
-          const tag = current.tagName.toLowerCase()
-          const parent: Element | null = current.parentElement
-          if (parent === null) {
-            chain.unshift(tag)
-          } else {
-            const siblings = [...parent.children].filter((c) => c.tagName === current?.tagName)
-            const position = siblings.indexOf(current) + 1
-            chain.unshift(`${tag}:nth-of-type(${position})`)
-          }
-          current = parent
-        }
-        return chain.join(' > ')
-      }
-      return [...document.querySelectorAll('*')].map((el) => describe(el))
-    })
+    const selectorByIndex = await describeAllElements(page)
 
     // One in-page probe per Tab press: the active element's scan index and
     // its box. Everything else joins from the precomputed index.
@@ -79,10 +63,18 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
       for (let i = 0; i < all.length; i++) {
         if (all[i] === el) { scanIndex = i; break }
       }
+      // Page-anchored box: fullPage screenshots and the overlay canvas cover
+      // the whole document, so viewport-relative rects must shift by the
+      // current scroll or markers land at the capture-time scroll position.
       const rect = el.getBoundingClientRect()
       return {
         scanIndex,
-        box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        box: {
+          x: rect.x + window.scrollX,
+          y: rect.y + window.scrollY,
+          width: rect.width,
+          height: rect.height,
+        },
         isBody: false,
       }
     })()`
@@ -91,11 +83,21 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
     const seen = new Map<number, number>()
     let cycleDetected = false
     let leftDocument = false
+    let maxTabsReached = false
     let tabs = 0
 
-    // Start from a known place: the body.
-    await page.evaluate(() => {
-      document.body?.focus()
+    // Start from a known place. Focusing the body is a no-op (it is not
+    // focusable), so blur whatever holds focus instead — autofocus pages
+    // and re-walks must begin at the first tabbable element too. The
+    // first Tab after a blur is consumed re-entering the document focus
+    // scope (focus lands on the body again), so it is discarded below.
+    const blurred = await page.evaluate(() => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== document.body) {
+        active.blur()
+        return true
+      }
+      return false
     })
 
     while (tabs < maxTabs) {
@@ -108,6 +110,11 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
       }>(probeScript)
 
       if (probe.isBody || probe.scanIndex === null) {
+        if (blurred && tabs === 1) {
+          // The scope re-entry press: focus is back on the body, the walk
+          // has not started yet. Do not treat it as leaving the document.
+          continue
+        }
         // After at least one stop, focus landing back on the body means the
         // tab order wrapped past the last control: a cycle. Before any
         // stop, it means the page has nothing tabbable at all.
@@ -129,19 +136,40 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         role: named ? (axNode?.role?.value ?? 'unknown') : 'unknown',
         name: named ? (axNode?.name?.value ?? '') : '',
         landmark: axNode === undefined ? 'document' : index.landmarkOf(axNode),
-        index: named ? index.siblingIndexOf(axNode as NonNullable<typeof axNode>) : stops.length,
+        // -1: outside the named AX enumeration; unified with candidates'
+        // fallback below, so both layers mint the same locatorKey.
+        index: named ? index.siblingIndexOf(axNode as NonNullable<typeof axNode>) : -1,
         selector: selectorByIndex[probe.scanIndex] ?? '',
       }
       stops.push({
         order: stops.length,
         ...info,
-        locatorKey: buildLocatorKey(info),
+        // Assigned once the unnamed-fallback pass below has run, so walk
+        // stops and candidates mint identical keys.
+        locatorKey: '',
         backendNodeId,
         box: probe.box,
       })
     }
 
-    return { stops, totalTabs: tabs, cycleDetected, leftDocument }
+    // Unnamed stops get the same fallback enumeration candidates use, so a
+    // join by locatorKey (or backendNodeId) sees one identity per element.
+    const fallbackCounters = new Map<string, number>()
+    for (const stop of stops) {
+      if (stop.index >= 0) continue
+      const key = `${stop.landmark}|${stop.role}|${stop.name}`
+      const next = (fallbackCounters.get(key) ?? -1) + 1
+      fallbackCounters.set(key, next)
+      stop.index = next
+    }
+    for (const stop of stops) {
+      stop.locatorKey = buildLocatorKey(stop)
+    }
+    if (stops.length > 0 && !cycleDetected && !leftDocument && tabs >= maxTabs) {
+      maxTabsReached = true
+    }
+
+    return { stops, totalTabs: tabs, cycleDetected, leftDocument, maxTabsReached }
   } finally {
     await index.detach()
   }
@@ -191,10 +219,12 @@ export async function focusOverlayScreenshot(
         const label = String(marker.order + 1)
         ctx.font = '14px system-ui, sans-serif'
         const textWidth = ctx.measureText(label).width
+        // Above the box, unless that would clip off the page top.
+        const labelY = marker.y < 26 ? marker.y + marker.height + 14 : marker.y - 6
         ctx.fillStyle = '#b3261e'
-        ctx.fillRect(marker.x - 2, marker.y - 20, textWidth + 10, 18)
+        ctx.fillRect(marker.x - 2, labelY - 14, textWidth + 10, 18)
         ctx.fillStyle = '#ffffff'
-        ctx.fillText(label, marker.x + 3, marker.y - 6)
+        ctx.fillText(label, marker.x + 3, labelY)
       }
       doc.append(canvas)
     },

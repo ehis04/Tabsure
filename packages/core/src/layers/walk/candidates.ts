@@ -1,6 +1,7 @@
 import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
 import { buildAxIndex } from './ax-tree.js'
+import { describeAllElements } from './selector.js'
 
 /**
  * Layer 2 groundwork: every element a mouse user could operate, discovered
@@ -97,41 +98,21 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
     // One document scan covers the cursor pass, inline onclick handlers and
     // the selector evidence for every element. Indices are positions in
     // document.querySelectorAll('*') — document order, like the CDP tree.
-    const scan = await page.evaluate(() => {
-      const describe = (el: Element): string => {
-        if (el.id !== '') return `#${el.id}`
-        const chain: string[] = []
-        let current: Element | null = el
-        while (current !== null && chain.length < 4) {
-          const tag = current.tagName.toLowerCase()
-          const parent: Element | null = current.parentElement
-          if (parent === null) {
-            chain.unshift(tag)
-          } else {
-            const siblings = [...parent.children].filter((c) => c.tagName === current?.tagName)
-            const position = siblings.indexOf(current) + 1
-            chain.unshift(`${tag}:nth-of-type(${position})`)
-          }
-          current = parent
-        }
-        return chain.join(' > ')
-      }
-      const all = [...document.querySelectorAll('*')]
-      const selectors = all.map((el) => describe(el))
-      const pointerCursor: { index: number; selector: string }[] = []
-      const inlineHandlers: { index: number; selector: string }[] = []
-      all.forEach((el, index) => {
-        // SVG elements can be styled clickable too, not just HTMLElements.
-        const styled = el instanceof HTMLElement || el instanceof SVGElement
-        if (styled && getComputedStyle(el).cursor === 'pointer') {
-          pointerCursor.push({ index, selector: selectors[index] ?? '' })
-        }
-        if (el.hasAttribute('onclick')) {
-          inlineHandlers.push({ index, selector: selectors[index] ?? '' })
-        }
-      })
-      return { selectors, pointerCursor, inlineHandlers }
-    })
+    const [scan, selectorByIndex] = await Promise.all([
+      page.evaluate(() => {
+        const all = [...document.querySelectorAll('*')]
+        const pointerCursor: number[] = []
+        const inlineHandlers: number[] = []
+        all.forEach((el, index) => {
+          // SVG elements can be styled clickable too, not just HTMLElements.
+          const styled = el instanceof HTMLElement || el instanceof SVGElement
+          if (styled && getComputedStyle(el).cursor === 'pointer') pointerCursor.push(index)
+          if (el.hasAttribute('onclick')) inlineHandlers.push(index)
+        })
+        return { pointerCursor, inlineHandlers }
+      }),
+      describeAllElements(page),
+    ])
 
     const { backendByOrder, backendToScan, byBackend, landmarkOf, siblingIndexOf } = index
 
@@ -150,7 +131,7 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
           // index is assigned in scan order below so distinct elements can
           // never collide on one locatorKey.
           index: named ? (axNode !== undefined ? siblingIndexOf(axNode) : 0) : -1,
-          selector: scan.selectors[scanIndex] ?? '',
+          selector: selectorByIndex[scanIndex] ?? '',
           backendNodeId,
           scanIndex,
           reasons: new Set(),
@@ -173,8 +154,9 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
     // elements the accessibility tree ignores, which is where fake controls
     // built from divs live. Playwright types the getEventListeners call by
     // objectId only, so each node resolves first.
-    // The listener pass needs its own CDP session for resolveNode and
-    // getEventListeners; the AX index detached above.
+    // The listener pass needs a CDP session of its own for resolveNode and
+    // getEventListeners; the shared index closes in discoverCandidates'
+    // finally block.
     const listenerClient = await page.context().newCDPSession(page)
     try {
       for (const backendNodeId of backendByOrder) {
@@ -194,12 +176,12 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
 
     // Source 3: computed cursor: pointer, plus inline onclick handlers as
     // listener shorthand the page scan already knows about.
-    for (const { index } of scan.pointerCursor) {
+    for (const index of scan.pointerCursor) {
       const backendNodeId = backendByOrder[index]
       if (backendNodeId === undefined) continue
       draftFor(backendNodeId).reasons.add('cursor-pointer')
     }
-    for (const { index } of scan.inlineHandlers) {
+    for (const index of scan.inlineHandlers) {
       const backendNodeId = backendByOrder[index]
       if (backendNodeId === undefined) continue
       draftFor(backendNodeId).reasons.add('pointer-listener')

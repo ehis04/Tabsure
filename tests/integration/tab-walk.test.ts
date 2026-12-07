@@ -89,21 +89,78 @@ test('the walk on the broken shop records links and buttons, never the div cards
       await waitForStable(page)
       return tabWalk(page, { maxTabs: 100 })
     })
+    // The complete ordered path, pinned stop by stop: the site title link,
+    // the nav links (the basket one unnamed — the seeded basket-link-empty
+    // defect), then each card's View link in document order.
     const names = result.stops.map((s) => s.name)
     const roles = result.stops.map((s) => s.role)
-    // Header: the Home link, then the seeded icon-only basket link (no
-    // accessible name — the basket-link-empty defect; the walk records the
-    // stop faithfully with an empty name).
-    expect(names).toContain('Home')
-    expect(roles.filter((r, i) => r === 'link' && names[i] === '').length).toBe(1)
-    expect(names.filter((n) => n.startsWith('View ')).length).toBe(9)
+    expect(names).toEqual([
+      'Tabsure Shop',
+      'Home',
+      '',
+      'View Thermal Mug',
+      'View Desk Lamp',
+      'View Notebook',
+      'View Pen Set',
+      'View Canvas Tote',
+      'View Water Bottle',
+      'View Wireless Charger',
+      'View Desk Organiser',
+      'View Travel Umbrella',
+    ])
+    expect(roles).toEqual(['link', 'link', 'link', ...Array(9).fill('link')])
     // The nine "Add to basket" controls are clickable divs in the broken
-    // build (the product-card-div defect): they are never in the focus
-    // path — that unreachable set is #15's finding, from candidates × walk.
-    expect(names.filter((n) => n.startsWith('Add ')).length).toBe(0)
+    // build (the product-card-div defect): never in the focus path.
     expect(result.cycleDetected).toBe(true)
+    expect(result.maxTabsReached).toBe(false)
+    // Boxes are page-anchored: the last card sits near the bottom of a
+    // 2054px page, far below the 800px viewport the walk ran in.
+    const last = result.stops.at(-1)
+    expect(last?.box.y).toBeGreaterThan(1500)
+    expect(last?.box.width).toBeGreaterThan(0)
   } finally {
     await session.close()
     shop.server.close()
+  }
+})
+
+test('a page with autofocus still walks from the first tabbable element', async () => {
+  const session = new BrowserSession()
+  try {
+    const result = await session.withPage(async (page) => {
+      await page.goto(
+        `data:text/html,${encodeURIComponent(
+          '<main><input id="i"><button id="a" type="button">First</button><button id="b" type="button" autofocus>Second</button></main>',
+        )}`,
+      )
+      await waitForStable(page)
+      return tabWalk(page, { maxTabs: 10 })
+    })
+    // body.focus() is a no-op, so the walk blurs the autofocus target
+    // before the first press; the path must still start at the first.
+    expect(result.stops.map((s) => s.name)).toEqual(['', 'First', 'Second'])
+  } finally {
+    await session.close()
+  }
+})
+
+test('hitting maxTabs reports a truncated path, not a completed one', async () => {
+  const session = new BrowserSession()
+  try {
+    const result = await session.withPage(async (page) => {
+      const buttons = Array.from(
+        { length: 5 },
+        (_, i) => `<button type="button">B${i}</button>`,
+      ).join('')
+      await page.goto(`data:text/html,${encodeURIComponent(`<main>${buttons}</main>`)}`)
+      await waitForStable(page)
+      return tabWalk(page, { maxTabs: 3 })
+    })
+    expect(result.stops.map((s) => s.name)).toEqual(['B0', 'B1', 'B2'])
+    expect(result.cycleDetected).toBe(false)
+    expect(result.leftDocument).toBe(false)
+    expect(result.maxTabsReached).toBe(true)
+  } finally {
+    await session.close()
   }
 })
