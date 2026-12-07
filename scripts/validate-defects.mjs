@@ -68,6 +68,13 @@ if (!Array.isArray(doc.defects) || doc.defects.length === 0) {
     if (typeof defect.axeDetectable !== 'boolean') {
       fail(`${where}: axeDetectable must be true or false`)
     }
+    if (
+      !Array.isArray(defect.pages) ||
+      defect.pages.length === 0 ||
+      !defect.pages.every((p) => typeof p === 'string' && p.startsWith('/'))
+    ) {
+      fail(`${where}: pages must be a non-empty list of app routes`)
+    }
     if (defect.source !== 'designed' && !String(defect.source).startsWith('run:')) {
       fail(`${where}: source must be "designed" or a run id ("run:<id>")`)
     }

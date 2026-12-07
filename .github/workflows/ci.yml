@@ -34,6 +34,7 @@ jobs:
             echo "waitForTimeout found: engine code waits on conditions, never fixed durations" >&2
             exit 1
           fi
+      - run: pnpm fixtures:validate
       - run: pnpm test
 
   integration:
