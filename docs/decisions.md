@@ -4,6 +4,8 @@ One line per decision, newest first. Structural decisions also get an ADR in `do
 
 | Date | Decision | Why | Link |
 |---|---|---|---|
+| 2026-12-07 | v0.1.0's GitHub Release carries a source archive (git archive of the tag) rather than `pnpm pack` output; a packed tarball would still reference `@tabsure/core@workspace:*` and fail to install | The npm-bundle step (cli bundles core, report, journeys, mcp) is publish-workflow work (#51); attaching an uninstallable tarball would be worse than none | #55 |
+| 2026-12-07 | Fixture gate expectations derive from `fixtures/defects.yaml` via its `pages` field, and `pnpm fixtures:validate` runs in the CI check job | The gate cannot drift from the catalogue; the validator runs before the gate | #12 |
 | 2026-12-06 | The fixture shop builds its defect flavours with Vite modes (`.env.broken` = `VITE_DEFECTS=all`, `.env.fixed` = none) rather than shell env prefixes, and the two `.env` files are committed (gitignored-class names excepted) | Cross-platform, single lockfile; they are build configuration, not secrets | #11 |
 | 2026-12-06 | The fixture shop is outside Biome's lint scope: a11y lint rules would flag the seeded defects the app exists to carry | Typecheck and the fixture gate cover the app's correctness; lint would fight its purpose | #11 |
 | 2026-12-06 | Icon-only seeded defects (empty basket link, empty add-to-basket button) use CSS background images, not `::before` content: the accessible-name computation includes pseudo-element text, which would accidentally name the "unnamed" controls | Keeps the defects real for axe | #11 |
