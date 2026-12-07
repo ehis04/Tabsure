@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!fixtures/shop/.env.broken
+!fixtures/shop/.env.fixed
 *.pem
 *.key
 
@@ -22,3 +24,6 @@ test-results/
 
 # Tabsure run output (never commit reports from local runs)
 .tabsure/
+
+# Fixture build flavours are committed outputs? No: rebuilt on demand.
+# (dist/ is already ignored by the global pattern above.)
