@@ -1,6 +1,7 @@
-import type { CDPSession, Page } from 'playwright'
+import type { Page } from 'playwright'
 import { buildLocatorKey } from '../../findings/locator-key.js'
-import { LANDMARK_ROLES } from './landmarks.js'
+import { buildAxIndex } from './ax-tree.js'
+import { describeAllElements } from './selector.js'
 
 /**
  * Layer 2 groundwork: every element a mouse user could operate, discovered
@@ -78,22 +79,6 @@ const INTERACTIVE_ROLES = new Set([
 
 const LISTENER_TYPES = new Set(['click', 'mousedown', 'pointerdown', 'touchstart'])
 
-interface AxNode {
-  nodeId: string
-  parentId?: string
-  backendDOMNodeId?: number
-  ignored: boolean
-  role?: { value?: string }
-  name?: { value?: string }
-}
-
-interface DomNode {
-  backendNodeId: number
-  /** 1 for elements; other node types never map onto scan indices. */
-  nodeType?: number
-  children?: DomNode[]
-}
-
 interface CandidateDraft {
   role: string
   name: string
@@ -108,106 +93,28 @@ interface CandidateDraft {
 }
 
 export async function discoverCandidates(page: Page): Promise<InteractiveCandidate[]> {
-  const client: CDPSession = await page.context().newCDPSession(page)
+  const index = await buildAxIndex(page)
   try {
     // One document scan covers the cursor pass, inline onclick handlers and
     // the selector evidence for every element. Indices are positions in
     // document.querySelectorAll('*') — document order, like the CDP tree.
-    const scan = await page.evaluate(() => {
-      const describe = (el: Element): string => {
-        if (el.id !== '') return `#${el.id}`
-        const chain: string[] = []
-        let current: Element | null = el
-        while (current !== null && chain.length < 4) {
-          const tag = current.tagName.toLowerCase()
-          const parent: Element | null = current.parentElement
-          if (parent === null) {
-            chain.unshift(tag)
-          } else {
-            const siblings = [...parent.children].filter((c) => c.tagName === current?.tagName)
-            const position = siblings.indexOf(current) + 1
-            chain.unshift(`${tag}:nth-of-type(${position})`)
-          }
-          current = parent
-        }
-        return chain.join(' > ')
-      }
-      const all = [...document.querySelectorAll('*')]
-      const selectors = all.map((el) => describe(el))
-      const pointerCursor: { index: number; selector: string }[] = []
-      const inlineHandlers: { index: number; selector: string }[] = []
-      all.forEach((el, index) => {
-        // SVG elements can be styled clickable too, not just HTMLElements.
-        const styled = el instanceof HTMLElement || el instanceof SVGElement
-        if (styled && getComputedStyle(el).cursor === 'pointer') {
-          pointerCursor.push({ index, selector: selectors[index] ?? '' })
-        }
-        if (el.hasAttribute('onclick')) {
-          inlineHandlers.push({ index, selector: selectors[index] ?? '' })
-        }
-      })
-      return { selectors, pointerCursor, inlineHandlers }
-    })
+    const [scan, selectorByIndex] = await Promise.all([
+      page.evaluate(() => {
+        const all = [...document.querySelectorAll('*')]
+        const pointerCursor: number[] = []
+        const inlineHandlers: number[] = []
+        all.forEach((el, index) => {
+          // SVG elements can be styled clickable too, not just HTMLElements.
+          const styled = el instanceof HTMLElement || el instanceof SVGElement
+          if (styled && getComputedStyle(el).cursor === 'pointer') pointerCursor.push(index)
+          if (el.hasAttribute('onclick')) inlineHandlers.push(index)
+        })
+        return { pointerCursor, inlineHandlers }
+      }),
+      describeAllElements(page),
+    ])
 
-    const { root } = await client.send('DOM.getDocument', { depth: -1 })
-    // Elements only, in document order — the same sequence the in-page scan
-    // walks with querySelectorAll('*'), so scan indices map directly onto
-    // these backend node ids. Text nodes and #document must not shift it.
-    const backendByOrder: number[] = []
-    const backendToScan = new Map<number, number>()
-    const parentOf = new Map<number, number>()
-    const walkTree = (node: DomNode, parentElement: number | undefined): void => {
-      if (node.nodeType === 1) {
-        const scanIndex = backendByOrder.length
-        backendByOrder.push(node.backendNodeId)
-        backendToScan.set(node.backendNodeId, scanIndex)
-        if (parentElement !== undefined) parentOf.set(node.backendNodeId, parentElement)
-        for (const child of node.children ?? []) walkTree(child, node.backendNodeId)
-        return
-      }
-      for (const child of node.children ?? []) walkTree(child, parentElement)
-    }
-    walkTree(root as unknown as DomNode, undefined)
-
-    const ax = await client.send('Accessibility.getFullAXTree', {})
-    const byNodeId = new Map<string, AxNode>()
-    const byBackend = new Map<number, AxNode>()
-    for (const node of ax.nodes as AxNode[]) {
-      byNodeId.set(node.nodeId, node)
-      if (node.backendDOMNodeId !== undefined) {
-        byBackend.set(node.backendDOMNodeId, node)
-      }
-    }
-
-    const landmarkCache = new Map<string, string>()
-    const landmarkOf = (node: AxNode): string => {
-      const cached = landmarkCache.get(node.nodeId)
-      if (cached !== undefined) return cached
-      let landmark = 'document'
-      let current: AxNode | undefined = node
-      while (current !== undefined) {
-        const role = current.role?.value
-        if (role !== undefined && LANDMARK_ROLES.has(role)) {
-          landmark = role
-          break
-        }
-        current = current.parentId === undefined ? undefined : byNodeId.get(current.parentId)
-      }
-      landmarkCache.set(node.nodeId, landmark)
-      return landmark
-    }
-
-    // Sibling index: the same enumeration the rules layer uses, so
-    // locatorKeys agree between layers.
-    const siblingIndex = new Map<string, number>()
-    const counters = new Map<string, number>()
-    for (const node of ax.nodes as AxNode[]) {
-      if (node.ignored) continue
-      const key = `${landmarkOf(node)}|${node.role?.value ?? ''}|${node.name?.value ?? ''}`
-      const next = (counters.get(key) ?? -1) + 1
-      counters.set(key, next)
-      siblingIndex.set(node.nodeId, next)
-    }
+    const { backendByOrder, backendToScan, byBackend, landmarkOf, siblingIndexOf } = index
 
     const drafts = new Map<number, CandidateDraft>()
     const draftFor = (backendNodeId: number): CandidateDraft => {
@@ -223,8 +130,8 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
           // -1 marks candidates outside the named AX enumeration; their
           // index is assigned in scan order below so distinct elements can
           // never collide on one locatorKey.
-          index: named ? (siblingIndex.get(axNode?.nodeId ?? '') ?? 0) : -1,
-          selector: scan.selectors[scanIndex] ?? '',
+          index: named ? (axNode !== undefined ? siblingIndexOf(axNode) : 0) : -1,
+          selector: selectorByIndex[scanIndex] ?? '',
           backendNodeId,
           scanIndex,
           reasons: new Set(),
@@ -235,7 +142,8 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
     }
 
     // Source 1: interactive roles in the accessibility tree.
-    for (const node of ax.nodes as AxNode[]) {
+    const treeNodes = [...index.byNodeId.values()]
+    for (const node of treeNodes) {
       const role = node.role?.value
       if (node.ignored || role === undefined || !INTERACTIVE_ROLES.has(role)) continue
       if (node.backendDOMNodeId === undefined) continue
@@ -246,24 +154,34 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
     // elements the accessibility tree ignores, which is where fake controls
     // built from divs live. Playwright types the getEventListeners call by
     // objectId only, so each node resolves first.
-    for (const backendNodeId of backendByOrder) {
-      const { object } = await client.send('DOM.resolveNode', { backendNodeId })
-      const objectId = object.objectId
-      if (objectId === undefined) continue
-      const { listeners } = await client.send('DOMDebugger.getEventListeners', { objectId })
-      if (listeners.some((listener) => LISTENER_TYPES.has(listener.type))) {
-        draftFor(backendNodeId).reasons.add('pointer-listener')
+    // The listener pass needs a CDP session of its own for resolveNode and
+    // getEventListeners; the shared index closes in discoverCandidates'
+    // finally block.
+    const listenerClient = await page.context().newCDPSession(page)
+    try {
+      for (const backendNodeId of backendByOrder) {
+        const { object } = await listenerClient.send('DOM.resolveNode', { backendNodeId })
+        const objectId = object.objectId
+        if (objectId === undefined) continue
+        const { listeners } = await listenerClient.send('DOMDebugger.getEventListeners', {
+          objectId,
+        })
+        if (listeners.some((listener) => LISTENER_TYPES.has(listener.type))) {
+          draftFor(backendNodeId).reasons.add('pointer-listener')
+        }
       }
+    } finally {
+      await listenerClient.detach()
     }
 
     // Source 3: computed cursor: pointer, plus inline onclick handlers as
     // listener shorthand the page scan already knows about.
-    for (const { index } of scan.pointerCursor) {
+    for (const index of scan.pointerCursor) {
       const backendNodeId = backendByOrder[index]
       if (backendNodeId === undefined) continue
       draftFor(backendNodeId).reasons.add('cursor-pointer')
     }
-    for (const { index } of scan.inlineHandlers) {
+    for (const index of scan.inlineHandlers) {
       const backendNodeId = backendByOrder[index]
       if (backendNodeId === undefined) continue
       draftFor(backendNodeId).reasons.add('pointer-listener')
@@ -288,7 +206,7 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
       for (const other of orderedDrafts) {
         let current: number | undefined = other.backendNodeId
         while (current !== undefined) {
-          current = parentOf.get(current)
+          current = index.parentOf.get(current)
           if (current === backendNodeId) {
             descendants.add(other.backendNodeId)
             break
@@ -318,6 +236,6 @@ export async function discoverCandidates(page: Page): Promise<InteractiveCandida
       delegated: draft.delegated ?? false,
     }))
   } finally {
-    await client.detach()
+    await index.detach()
   }
 }
