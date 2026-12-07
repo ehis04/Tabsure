@@ -89,8 +89,57 @@ test('cursor: pointer alone makes a candidate', async () => {
     expect(span?.reasons).toEqual(['cursor-pointer'])
     expect(span?.role).toBe('unknown')
     expect(span?.name).toBe('')
+    expect(span?.delegated).toBe(false)
   } finally {
     await session.close()
+  }
+})
+
+test('unnamed candidates never collide on a locatorKey', async () => {
+  const session = new BrowserSession()
+  try {
+    const candidates = await session.withPage(async (page) => {
+      await page.goto(
+        `data:text/html,${encodeURIComponent('<main><span class="a">One</span><span class="a">Two</span><span class="a">Three</span></main><style>.a { cursor: pointer }</style>')}`,
+      )
+      await waitForStable(page)
+      return discoverCandidates(page)
+    })
+    const keys = candidates.map((c) => c.locatorKey)
+    expect(new Set(keys).size).toBe(candidates.length)
+    expect(candidates.map((c) => c.index).sort()).toEqual([0, 1, 2])
+  } finally {
+    await session.close()
+  }
+})
+
+test('event delegation containers are marked, real controls are not', async () => {
+  const session = new BrowserSession()
+  const served = await serveStatic('fixtures/shop/dist/broken', 'index.html')
+  try {
+    const candidates = await session.withPage(async (page) => {
+      await page.goto(`${served.url}/`)
+      await waitForStable(page)
+      return discoverCandidates(page)
+    })
+    // React attaches its listeners to the root container: delegation
+    // plumbing, not a control. It must never be treated as unreachable.
+    const root = candidates.find((c) => c.selector === '#root')
+    expect(root).toBeDefined()
+    expect(root?.delegated).toBe(true)
+    expect(root?.reasons).toEqual(['pointer-listener'])
+
+    // The seeded clickable divs are real controls: no candidates inside,
+    // so they stay undelegated and will be reachability targets.
+    const cards = candidates.filter((c) => c.selector.endsWith('div:nth-of-type(1)'))
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) {
+      expect(card.delegated).toBe(false)
+      expect(card.reasons).toContain('pointer-listener')
+    }
+  } finally {
+    await session.close()
+    served.server.close()
   }
 })
 
