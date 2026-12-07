@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { extname, join } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { type CheckResult, checkPage } from '../../packages/core/src/index.js'
@@ -51,25 +51,40 @@ async function serveFixture(flavour: 'broken' | 'fixed'): Promise<{ server: Serv
   if (!existsSync(join(root, 'index.html'))) {
     throw new Error(`fixture build missing: ${root} — run pnpm build first`)
   }
-  return new Promise((resolve) => {
+  const shell = readFileSync(join(root, 'index.html'))
+  return new Promise((accept) => {
     const server = createServer((req, res) => {
-      const url = req.url ?? '/'
-      const filePath = join(root, url === '/' ? 'index.html' : url.slice(1))
-      if (existsSync(filePath) && !filePath.endsWith('/')) {
-        res.writeHead(200, {
-          'content-type': MIME[extname(filePath)] ?? 'application/octet-stream',
-        })
-        res.end(readFileSync(filePath))
-        return
+      // Resolve inside root only: `..` in the URL must never reach the
+      // filesystem, and only regular files are served (no directory
+      // listings, no EISDIR crashes on /assets).
+      const withoutQuery = (req.url ?? '/').split('?')[0] ?? '/'
+      const candidate = resolve(root, `.${decodeURIComponent(withoutQuery)}`)
+      const inside =
+        isAbsolute(candidate) &&
+        (candidate === root || relative(root, candidate).startsWith('..') === false)
+      if (inside) {
+        let stat: ReturnType<typeof statSync> | undefined
+        try {
+          stat = statSync(candidate)
+        } catch {
+          stat = undefined
+        }
+        if (stat?.isFile() === true) {
+          res.writeHead(200, {
+            'content-type': MIME[extname(candidate)] ?? 'application/octet-stream',
+          })
+          res.end(readFileSync(candidate))
+          return
+        }
       }
       // SPA fallback: any unknown route is the app shell.
       res.writeHead(200, { 'content-type': MIME['.html'] ?? 'text/html' })
-      res.end(readFileSync(join(root, 'index.html')))
+      res.end(shell)
     })
     server.listen(0, '127.0.0.1', () => {
       const address = server.address()
       const port = typeof address === 'object' && address !== null ? address.port : 0
-      resolve({ server, url: `http://127.0.0.1:${port}` })
+      accept({ server, url: `http://127.0.0.1:${port}` })
     })
   })
 }
@@ -127,7 +142,9 @@ test('five repeated runs produce identical finding id sets', async () => {
   const runs: string[][] = []
   for (let i = 0; i < 5; i++) {
     const results = await runAll(brokenUrl)
-    runs.push(results.flatMap((r) => r.report.findings.map((f) => f.id)).sort())
+    // No re-sorting here on purpose: checkPage returns findings sorted by
+    // id, so this also pins the engine's sorted-output contract.
+    runs.push(results.flatMap((r) => r.report.findings.map((f) => f.id)))
   }
   const first = runs[0]
   if (first === undefined) throw new Error('no runs recorded')
