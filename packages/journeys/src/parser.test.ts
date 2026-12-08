@@ -44,7 +44,7 @@ journeys:
     expect(error.line).toBe(6)
     expect(error.column).toBeGreaterThan(0)
     expect(error.message).toContain('role')
-    expect(error.hint).toContain('activate takes a target with role and name')
+    expect(error.hint).toContain('activate takes a target: { role: button, name: "Add to basket" }')
   })
 
   test('an unknown step type hints at the valid vocabulary', () => {
@@ -145,4 +145,126 @@ journeys:
       expect(result.errors.length).toBeGreaterThan(0)
     }
   })
+})
+
+test('yaml aliases are resolved, not rejected', () => {
+  const source = `version: 1
+common: &step
+  press: Enter
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - *step
+`
+  const result = parseJourneys(source)
+  expect(result.errors).toEqual([])
+  expect(result.journeys[0]?.steps[0]).toEqual({ press: 'Enter' })
+})
+
+test('a step with two keys is refused with a split hint', () => {
+  const source = `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - { activate: { role: button, name: "Go" }, press: Enter }
+`
+  const result = parseJourneys(source)
+  const error = result.errors[0]
+  if (error === undefined) throw new Error('missing error')
+  expect(error.message).toContain('exactly one key')
+  expect(error.message).toContain('split this into two steps')
+})
+
+test('a step whose target is a string is refused with the shape hint', () => {
+  const source = `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - activate: "button"
+`
+  const result = parseJourneys(source)
+  const error = result.errors[0]
+  if (error === undefined) throw new Error('missing error')
+  expect(error.hint).toContain('activate takes a target: { role: button, name: "Add to basket" }')
+})
+
+test('fill without a value hints at the value key', () => {
+  const source = `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - fill: { role: textbox, name: "Card number" }
+`
+  const result = parseJourneys(source)
+  const error = result.errors[0]
+  if (error === undefined) throw new Error('missing error')
+  expect(error.hint).toContain('fill takes a target plus a value')
+})
+
+test('expect_announcement and expect_url payloads are validated with their shapes', () => {
+  const announcement = parseJourneys(
+    `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - expect_announcement: { text: "hello" }
+`,
+  )
+  expect(announcement.errors[0]?.hint).toContain(
+    'expect_announcement takes { contains: "added to basket" }',
+  )
+
+  const url = parseJourneys(
+    `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - expect_url: { pattern: "/x" }
+`,
+  )
+  expect(url.errors[0]?.hint).toContain('expect_url takes { matches: "/checkout/review" }')
+})
+
+test('wait_for needs its nested visible shape', () => {
+  const source = `version: 1
+journeys:
+  - name: checkout
+    start: /
+    steps:
+      - wait_for: { role: button, name: "Continue" }
+`
+  const result = parseJourneys(source)
+  const error = result.errors[0]
+  if (error === undefined) throw new Error('missing error')
+  expect(error.hint).toContain('wait_for takes { visible: { role: button, name: "Continue" } }')
+})
+
+test('errors in later journeys point at their own lines', () => {
+  const source = `version: 1
+journeys:
+  - name: one
+    start: /
+    steps:
+      - press: Enter
+  - name: two
+    start: /
+    steps:
+      - press: Escape
+  - name: two
+    start: /basket
+    steps:
+      - press: Escape
+`
+  const result = parseJourneys(source)
+  expect(result.errors).toHaveLength(1)
+  const error = result.errors[0]
+  if (error === undefined) throw new Error('missing error')
+  expect(error.message).toContain('duplicate journey name')
+  expect(error.line).toBeGreaterThan(6)
 })
