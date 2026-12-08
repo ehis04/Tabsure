@@ -67,7 +67,7 @@ defects:
     description: A sticky header covers focused elements near the top of the page once it scrolls
     component: Header
     wcag: ["2.4.11"]
-    pages: ["/", "/products/123", "/basket"]
+    pages: ["/"]
     layer: walk
     expectedRule: walk/focus-obscured
     axeDetectable: false

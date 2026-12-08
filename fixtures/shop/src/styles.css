@@ -51,12 +51,15 @@ button:focus-visible {
   padding: 0;
 }
 
-/* Defect sticky-header-obscures-focus: the header covers what lies under
-   it once the page scrolls. */
+/* Defect sticky-header-obscures-focus: a tall sticky bar that keeps
+   covering content after focus scrolls it part-way into view. Chromium's
+   focus scrolling only guarantees the element is inside the viewport — it
+   knows nothing about author-drawn bars on top. */
 .site-header--sticky {
   position: sticky;
   top: 0;
   z-index: 10;
+  padding-block: 3.5rem;
 }
 
 /* Defect basket-link-empty: the icon is a background image, and background

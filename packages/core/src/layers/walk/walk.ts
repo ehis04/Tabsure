@@ -13,6 +13,9 @@ import { describeAllElements } from './selector.js'
  */
 
 export interface FocusStop {
+  /** True when the focused element is an editable text field: the text
+   * caret is a visible focus indicator for it (2.4.7 understanding). */
+  caretBearing: boolean
   order: number
   role: string
   name: string
@@ -26,7 +29,20 @@ export interface FocusStop {
   scanIndex: number
   /** Nearest composite ancestor, for arrow-key reachability reasoning. */
   composite: CompositeAncestor | null
+  /** True when every point of the focused box is covered by other content. */
+  obscured: boolean
+  /** Computed styles at focus time; compared unfocused after the walk. */
+  focusStyles: FocusStyles
   box: { x: number; y: number; width: number; height: number }
+}
+
+/** The properties that commonly draw focus indicators. */
+export interface FocusStyles {
+  outlineStyle: string
+  outlineWidth: string
+  boxShadow: string
+  backgroundColor: string
+  borderColor: string
 }
 
 export interface Revisit {
@@ -80,7 +96,13 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
     const probeScript = `(() => {
       const el = document.activeElement
       if (el === null || el === document.body) {
-        return { scanIndex: null, box: { x: 0, y: 0, width: 0, height: 0 }, isBody: true }
+        return {
+          scanIndex: null,
+          box: { x: 0, y: 0, width: 0, height: 0 },
+          isBody: true,
+          obscured: false,
+          focusStyles: null,
+        }
       }
       const all = document.querySelectorAll('*')
       let scanIndex = null
@@ -91,6 +113,36 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
       // the whole document, so viewport-relative rects must shift by the
       // current scroll or markers land at the capture-time scroll position.
       const rect = el.getBoundingClientRect()
+      // Focus-obscured (2.4.11): fully covered = no grid point where the
+      // focused element (or a descendant) is the top element.
+      const inset = 2
+      const xs = rect.width > 2 * inset
+        ? [rect.x + inset, rect.x + rect.width / 2, rect.right - inset]
+        : [rect.x + rect.width / 2]
+      const ys = rect.height > 2 * inset
+        ? [rect.y + inset, rect.y + rect.height / 2, rect.bottom - inset]
+        : [rect.y + rect.height / 2]
+      let visiblePoint = false
+      for (const x of xs) {
+        for (const y of ys) {
+          const top = document.elementsFromPoint(x, y)[0]
+          if (top === el || (top !== undefined && el.contains(top))) {
+            visiblePoint = true
+            break
+          }
+        }
+        if (visiblePoint) break
+      }
+      const styles = el instanceof HTMLElement ? getComputedStyle(el) : null
+      // Text-entry controls show a caret when focused, which counts as a
+      // visible focus indicator. Chromium paints the caret for read-only
+      // text fields too; only disabled and non-text types are excluded.
+      const caretBearing =
+        el instanceof HTMLInputElement
+          ? !el.disabled && !['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'hidden'].includes(el.type)
+          : el instanceof HTMLTextAreaElement
+            ? !el.disabled
+            : el.getAttribute('role') === 'textbox' || el.getAttribute('contenteditable') === 'true'
       return {
         scanIndex,
         box: {
@@ -100,6 +152,17 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
           height: rect.height,
         },
         isBody: false,
+        caretBearing,
+        // A zero-size box has no points to cover; reporting it as obscured
+        // would misattribute 2.4.11 to an artefact of geometry.
+        obscured: rect.width > 0 && rect.height > 0 && !visiblePoint,
+        focusStyles: styles === null ? null : {
+          outlineStyle: styles.outlineStyle,
+          outlineWidth: styles.outlineWidth,
+          boxShadow: styles.boxShadow,
+          backgroundColor: styles.backgroundColor,
+          borderColor: styles.borderColor,
+        },
       }
     })()`
 
@@ -157,6 +220,9 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         scanIndex: number | null
         box: { x: number; y: number; width: number; height: number }
         isBody: boolean
+        obscured: boolean
+        caretBearing: boolean
+        focusStyles: FocusStyles | null
       }>(probeScript)
 
       if (probe.isBody || probe.scanIndex === null) {
@@ -221,8 +287,40 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         backendNodeId,
         scanIndex: probe.scanIndex,
         composite: axNode === undefined ? null : index.compositeAncestorOf(axNode),
+        obscured: probe.obscured,
+        caretBearing: probe.caretBearing,
+        focusStyles: probe.focusStyles ?? {
+          outlineStyle: 'none',
+          outlineWidth: '0px',
+          boxShadow: 'none',
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          borderColor: 'rgba(0, 0, 0, 0)',
+        },
         box: probe.box,
       })
+    }
+
+    // Focus-obscured depends on scroll direction: forward Tab aligns
+    // newly revealed elements with the viewport bottom, Shift+Tab with the
+    // top — exactly where sticky headers live. When the walk completed a
+    // full cycle, a backward pass re-observes every stop coming from the
+    // other direction, and obscured is the union of both observations.
+    if (cycleDetected && trap === null && stops.length > 1) {
+      const byBackend = new Map(stops.map((stop) => [stop.backendNodeId, stop]))
+      for (let back = 0; back <= stops.length; back++) {
+        await page.keyboard.press('Shift+Tab')
+        const probe = await page.evaluate<{
+          scanIndex: number | null
+          isBody: boolean
+          obscured: boolean
+        }>(probeScript)
+        if (probe.isBody || probe.scanIndex === null) break
+        const backendNodeId = index.backendByOrder[probe.scanIndex]
+        if (backendNodeId === undefined) continue
+        const stop = byBackend.get(backendNodeId)
+        if (stop === undefined) break
+        stop.obscured = stop.obscured || probe.obscured
+      }
     }
 
     // Unnamed stops get the same fallback enumeration candidates use, so a

@@ -2,7 +2,14 @@ import { errors } from 'playwright'
 import { sortFindings } from '../findings/id.js'
 import { configHash, type RunReport, runReportSchemaV1 } from '../findings/report.js'
 import { runRulesLayer } from '../layers/rules/index.js'
-import { detectTrap, detectUnreachable, discoverCandidates, tabWalk } from '../layers/walk/index.js'
+import {
+  detectFocusNotVisible,
+  detectObscured,
+  detectTrap,
+  detectUnreachable,
+  discoverCandidates,
+  tabWalk,
+} from '../layers/walk/index.js'
 import { BrowserSession, type SessionSettings, waitForStable } from '../session/index.js'
 
 /** Thrown when the target app cannot be reached (navigation-level failure). */
@@ -57,7 +64,12 @@ export async function checkPage(url: string, options: CheckPageOptions): Promise
         // Layer 2: the keyboard walk and its checks.
         const candidates = await discoverCandidates(page)
         const walk = await tabWalk(page)
-        const walkFindings = [...detectUnreachable(url, candidates, walk), ...detectTrap(url, walk)]
+        const walkFindings = [
+          ...detectUnreachable(url, candidates, walk),
+          ...detectTrap(url, walk),
+          ...detectObscured(url, walk),
+          ...(await detectFocusNotVisible(url, page, walk)),
+        ]
         const findings = sortFindings([...rules.findings, ...walkFindings])
         return {
           schemaVersion: 1,
