@@ -13,6 +13,9 @@ import { describeAllElements } from './selector.js'
  */
 
 export interface FocusStop {
+  /** True when the focused element is an editable text field: the text
+   * caret is a visible focus indicator for it (2.4.7 understanding). */
+  caretBearing: boolean
   order: number
   role: string
   name: string
@@ -131,6 +134,15 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         if (visiblePoint) break
       }
       const styles = el instanceof HTMLElement ? getComputedStyle(el) : null
+      // Text-entry controls show a caret when focused, which counts as a
+      // visible focus indicator. Chromium paints the caret for read-only
+      // text fields too; only disabled and non-text types are excluded.
+      const caretBearing =
+        el instanceof HTMLInputElement
+          ? !el.disabled && !['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'hidden'].includes(el.type)
+          : el instanceof HTMLTextAreaElement
+            ? !el.disabled
+            : el.getAttribute('role') === 'textbox' || el.getAttribute('contenteditable') === 'true'
       return {
         scanIndex,
         box: {
@@ -140,7 +152,10 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
           height: rect.height,
         },
         isBody: false,
-        obscured: !visiblePoint,
+        caretBearing,
+        // A zero-size box has no points to cover; reporting it as obscured
+        // would misattribute 2.4.11 to an artefact of geometry.
+        obscured: rect.width > 0 && rect.height > 0 && !visiblePoint,
         focusStyles: styles === null ? null : {
           outlineStyle: styles.outlineStyle,
           outlineWidth: styles.outlineWidth,
@@ -206,6 +221,7 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         box: { x: number; y: number; width: number; height: number }
         isBody: boolean
         obscured: boolean
+        caretBearing: boolean
         focusStyles: FocusStyles | null
       }>(probeScript)
 
@@ -272,6 +288,7 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
         scanIndex: probe.scanIndex,
         composite: axNode === undefined ? null : index.compositeAncestorOf(axNode),
         obscured: probe.obscured,
+        caretBearing: probe.caretBearing,
         focusStyles: probe.focusStyles ?? {
           outlineStyle: 'none',
           outlineWidth: '0px',
@@ -288,7 +305,7 @@ export async function tabWalk(page: Page, options: WalkOptions = {}): Promise<Wa
     // top — exactly where sticky headers live. When the walk completed a
     // full cycle, a backward pass re-observes every stop coming from the
     // other direction, and obscured is the union of both observations.
-    if (cycleDetected && trap === null && !maxTabsReached && stops.length > 1) {
+    if (cycleDetected && trap === null && stops.length > 1) {
       const byBackend = new Map(stops.map((stop) => [stop.backendNodeId, stop]))
       for (let back = 0; back <= stops.length; back++) {
         await page.keyboard.press('Shift+Tab')

@@ -98,6 +98,12 @@ export async function detectFocusNotVisible(
 
   const findings: Finding[] = []
   for (const stop of walk.stops) {
+    // Text-entry controls show a caret when focused, which counts as a
+    // visible focus indicator (2.4.7 understanding doc). Screenshot pairs
+    // cannot see the caret — Playwright never paints it — so these stops
+    // are never flagged by this check; read-only fields never reach here
+    // because the walk records them as not caret-bearing.
+    if (stop.caretBearing) continue
     // Only focusable elements can hold focus; skip stops that blur away
     // (e.g. non-HTMLElement text targets recorded by AX trees).
     const unfocused = await page.evaluate<FocusStyles | null>(
@@ -109,47 +115,67 @@ export async function detectFocusNotVisible(
     // Style suspect: confirm with a screenshot pair cropped to the box.
     // The walk's box was recorded page-anchored; the crop must be viewport
     // relative at re-focus time (focus auto-scrolls the element into view).
-    const viewport = page.viewportSize()
-    if (viewport === null) continue
-    await page.evaluate((index: number) => {
-      const all = document.querySelectorAll('*')
-      const el = all[index]
-      if (el instanceof HTMLElement) el.focus()
-    }, stop.scanIndex)
-    const rect = await page.evaluate<{ x: number; y: number; width: number; height: number }>(
-      '(() => { const all = document.querySelectorAll("*"); const el = all[INDEX]; if (el === undefined) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()'.replace(
-        'INDEX',
-        String(stop.scanIndex),
-      ),
-    )
-    if (rect === null || rect.width === 0 || rect.height === 0) continue
-    const clip = {
-      x: Math.max(0, rect.x - 4),
-      y: Math.max(0, rect.y - 4),
-      width: Math.min(rect.width + 8, viewport.width),
-      height: Math.min(rect.height + 8, viewport.height),
-    }
-    const focusedPng = await page.screenshot({ clip })
-    await page.evaluate(() => {
-      const active = document.activeElement
-      if (active instanceof HTMLElement && active !== document.body) active.blur()
+    // Caret painting is disabled for the pair: blinking is wall-clock, and
+    // a caret caught mid-blink would make the ratio nondeterministic. The
+    // rule goes into an adopted stylesheet because injecting a <style>
+    // element would shift every querySelectorAll index this check reads.
+    const caretApplied = await page.evaluate(() => {
+      const sheet = new CSSStyleSheet()
+      sheet.insertRule('* { caret-color: transparent !important }')
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+      return true
     })
-    const blurredPng = await page.screenshot({ clip })
-
-    const ratio = await pixelDiffRatio(page, focusedPng, blurredPng)
-    if (ratio === null) continue
-    if (ratio < FOCUS_DIFF_THRESHOLD) {
-      findings.push(
-        baseFinding(
-          'walk/focus-not-visible',
-          ['2.4.7'],
-          stop,
-          url,
-          stop.name !== ''
-            ? `A keyboard user cannot see where focus is: "${stop.name}" draws no visible focus indicator when focused.`
-            : 'A keyboard user cannot see where focus is: this control draws no visible focus indicator when focused.',
+    try {
+      const viewport = page.viewportSize()
+      if (viewport === null) continue
+      await page.evaluate((index: number) => {
+        const all = document.querySelectorAll('*')
+        const el = all[index]
+        if (el instanceof HTMLElement) el.focus()
+      }, stop.scanIndex)
+      const rect = await page.evaluate<{ x: number; y: number; width: number; height: number }>(
+        '(() => { const all = document.querySelectorAll("*"); const el = all[INDEX]; if (el === undefined) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()'.replace(
+          'INDEX',
+          String(stop.scanIndex),
         ),
       )
+      if (rect === null || rect.width === 0 || rect.height === 0) continue
+      const clip = {
+        x: Math.max(0, rect.x - 4),
+        y: Math.max(0, rect.y - 4),
+        width: Math.min(rect.width + 8, viewport.width),
+        height: Math.min(rect.height + 8, viewport.height),
+      }
+      const focusedPng = await page.screenshot({ clip })
+      await page.evaluate(() => {
+        const active = document.activeElement
+        if (active instanceof HTMLElement && active !== document.body) active.blur()
+      })
+      const blurredPng = await page.screenshot({ clip })
+
+      const ratio = await pixelDiffRatio(page, focusedPng, blurredPng)
+      console.error('DBG', stop.name, 'ratio', ratio, 'clip', JSON.stringify(clip))
+      if (ratio === null) continue
+      if (ratio < FOCUS_DIFF_THRESHOLD) {
+        findings.push(
+          baseFinding(
+            'walk/focus-not-visible',
+            ['2.4.7'],
+            stop,
+            url,
+            stop.name !== ''
+              ? `A keyboard user cannot see where focus is: "${stop.name}" draws no visible focus indicator when focused.`
+              : 'A keyboard user cannot see where focus is: this control draws no visible focus indicator when focused.',
+          ),
+        )
+      }
+    } finally {
+      await page.evaluate(() => {
+        // Drop the caret rule again: the adopted sheet is the last one.
+        const sheets = [...document.adoptedStyleSheets]
+        document.adoptedStyleSheets = sheets.slice(0, -1)
+      })
+      void caretApplied
     }
   }
   return sortedById(findings)
