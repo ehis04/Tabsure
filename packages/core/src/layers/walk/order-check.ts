@@ -8,22 +8,20 @@ import type { FocusStop, WalkResult } from './walk.js'
  *
  * Two signals, one finding per instance:
  * - a single backwards jump of more than one viewport height (a skipped
- *   block of controls), or
- * - a run of consecutive backwards steps whose total exceeds one viewport
- *   height (a whole region whose visual order is reversed — the classic CSS
- *   `order` mistake, where every step is small but the walk is visibly
- *   climbing the page).
- *
- * A single jump must return afterwards — a jump with no return is likely a
- * deliberate "back to top". A sustained climb needs no return: the run
- * itself is the signal.
+ *   block of controls) that later returns — a deliberate back-to-top has
+ *   no return and must stay unflagged, which is why single steps always go
+ *   through the return guard; and
+ * - a run of two or more consecutive backwards steps whose total exceeds
+ *   one viewport height — the CSS `order` mistake, where focus climbs the
+ *   page in small steps. The sustained climb is its own signal: no return
+ *   is required, because a back-to-top link is one step, not a run.
  */
 
 /** Backwards movement must total one viewport (800px at the fixed viewport)
  * before it is worth a person's attention. */
 export const ORDER_JUMP_THRESHOLD = 800
 
-function baseFinding(stop: FocusStop, url: string, rise: number): Finding {
+function baseFinding(stop: FocusStop, url: string, message: string): Finding {
   const tid = targetId(url)
   return {
     id: findingId({
@@ -45,12 +43,13 @@ function baseFinding(stop: FocusStop, url: string, rise: number): Finding {
       locatorKey: stop.locatorKey,
       selector: stop.selector,
     },
-    message:
-      stop.name !== ''
-        ? `Focus appears to jump backwards up the page to "${stop.name}" (about ${Math.round(rise)}px in total) and later returns: the visual order and the focus order may disagree.`
-        : `Focus appears to jump backwards up the page (about ${Math.round(rise)}px in total) and later returns: the visual order and the focus order may disagree.`,
+    message,
     evidence: [],
   }
+}
+
+function named(stop: FocusStop, text: string): string {
+  return stop.name !== '' ? text.replace('this control', `"${stop.name}"`) : text
 }
 
 export function detectOrderJumps(url: string, walk: WalkResult): Finding[] {
@@ -68,34 +67,59 @@ export function detectOrderJumps(url: string, walk: WalkResult): Finding[] {
       .slice(i + 1)
       .some((stop) => stop.box.y > current.box.y + ORDER_JUMP_THRESHOLD)
     if (!returns) continue
-    findings.push(baseFinding(current, url, jumpUp))
+    findings.push(
+      baseFinding(
+        current,
+        url,
+        named(
+          current,
+          `Focus appears to jump backwards up the page to this control (about ${Math.round(jumpUp)}px) and later returns: the visual order and the focus order may disagree.`,
+        ),
+      ),
+    )
   }
 
-  // Signal 2: runs of consecutive backwards steps whose total clears the
-  // threshold. The run anchors on its first jumping stop.
+  // Signal 2: runs of two or more consecutive backwards steps whose total
+  // clears the threshold. Single steps never reach here — they went
+  // through signal 1's return guard, or they are below the threshold.
+  // The run anchors on its first climbing stop.
   let runStart: number | null = null
   let runRise = 0
+  let runSteps = 0
+  const flushRun = (endIndex: number): void => {
+    if (runStart === null) return
+    if (runSteps >= 2 && runRise > ORDER_JUMP_THRESHOLD) {
+      const anchor = walk.stops[runStart]
+      if (anchor !== undefined) {
+        findings.push(
+          baseFinding(
+            anchor,
+            url,
+            named(
+              anchor,
+              `Focus climbs backwards up the page across ${runSteps} steps (about ${Math.round(runRise)}px in total): the visual order and the focus order may disagree.`,
+            ),
+          ),
+        )
+      }
+    }
+    void endIndex
+    runStart = null
+    runRise = 0
+    runSteps = 0
+  }
   for (let i = 1; i <= walk.stops.length; i++) {
     const previous = walk.stops[i - 1]
     const current = i < walk.stops.length ? walk.stops[i] : undefined
     if (previous === undefined) break
     const rise = current === undefined ? 0 : previous.box.y - current.box.y
-    const movingUp = current !== undefined && rise > 0
-    if (movingUp) {
+    if (current !== undefined && rise > 0) {
       if (runStart === null) runStart = i
       runRise += rise
+      runSteps += 1
       continue
     }
-    if (runStart !== null && runRise > ORDER_JUMP_THRESHOLD) {
-      const anchor = walk.stops[runStart]
-      if (anchor !== undefined) {
-        // A sustained climb is its own signal: no return required. A
-        // deliberate back-to-top control is a single jump, not a run.
-        findings.push(baseFinding(anchor, url, runRise))
-      }
-    }
-    runStart = null
-    runRise = 0
+    flushRun(i)
   }
 
   const seen = new Set<string>()

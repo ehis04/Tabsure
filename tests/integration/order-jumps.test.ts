@@ -9,59 +9,61 @@ import { serveStatic } from './helpers/serve-static.js'
 
 /**
  * Focus order jumps (2.4.3), needs-review: a heuristic that reports when
- * the focus path moves backwards up the page by more than a viewport and
- * returns — never a certainty, never failing CI by default.
+ * the focus path jumps or climbs backwards up the page — never a
+ * certainty, never failing CI by default. A legitimate back-to-top with no
+ * return must stay unflagged.
  */
 
 const URL = 'http://test.local/page'
 
-test('a reversed visual order produces needs-review jump findings', async () => {
+test('an order-reversed list produces a climb finding', async () => {
   const session = new BrowserSession()
+  const served = await serveStatic('fixtures/pages', 'order-clean.html')
   try {
-    const result = await session.withPage(async (page) => {
-      // Two columns: the tab order runs down column one and up column two
-      // (CSS order reversed), so focus visibly jumps backwards.
-      const links = Array.from({ length: 14 }, (_, i) => `<a href="#l${i}">Link ${i}</a>`)
-      await page.goto(
-        `data:text/html,${encodeURIComponent(
-          `<main style="width: 300px">${links.join('<br>')}</main>` +
-            '<style>a { display: block; margin: 90px 0 } main { height: 3000px; overflow: hidden } main a:nth-child(n+8) { transform: translateY(-1400px) }</style>',
-        )}`,
-      )
+    await session.withPage(async (page) => {
+      await page.goto(`${served.url}/order-reversed.html`)
       await waitForStable(page)
-      return tabWalk(page, { maxTabs: 40 })
-    })
-    const findings = detectOrderJumps(URL, result)
-    expect(findings.length).toBeGreaterThan(0)
-    for (const finding of findings) {
+      const walk = await tabWalk(page, { maxTabs: 30 })
+      const findings = detectOrderJumps(URL, walk)
+
+      expect(findings.length).toBe(1)
+      const finding = findings[0]
+      if (finding === undefined) throw new Error('missing finding')
       expect(finding.ruleId).toBe('walk/order')
       expect(finding.wcag).toEqual(['2.4.3'])
       expect(finding.kind).toBe('needs-review')
       expect(finding.severity).toBe('moderate')
-      expect(finding.message).toContain('jump')
-    }
+      // Runs get climb copy, not jump-and-return copy.
+      expect(finding.message).toContain('climbs backwards')
+      expect(finding.message).toContain('9 steps')
+
+      // The clean twin is in natural order: no findings.
+      await page.goto(`${served.url}/order-clean.html`)
+      await waitForStable(page)
+      const cleanWalk = await tabWalk(page, { maxTabs: 30 })
+      expect(detectOrderJumps(URL, cleanWalk)).toEqual([])
+    })
   } finally {
     await session.close()
+    served.server.close()
   }
 })
 
-test('a straight page produces no jump findings', async () => {
+test('a back-to-top link as the last stop is never flagged', async () => {
   const session = new BrowserSession()
+  const served = await serveStatic('fixtures/pages', 'back-to-top.html')
   try {
-    const result = await session.withPage(async (page) => {
-      const links = Array.from({ length: 14 }, (_, i) => `<a href="#l${i}">Link ${i}</a>`)
-      await page.goto(
-        `data:text/html,${encodeURIComponent(
-          `<main style="width: 300px">${links.join('<br>')}</main>` +
-            '<style>a { display: block; margin: 90px 0 }</style>',
-        )}`,
-      )
+    await session.withPage(async (page) => {
+      await page.goto(`${served.url}/back-to-top.html`)
       await waitForStable(page)
-      return tabWalk(page, { maxTabs: 40 })
+      const walk = await tabWalk(page, { maxTabs: 30 })
+      // One deliberate backwards jump with no return: signal 1 requires a
+      // return, and signal 2 requires two or more climbing steps.
+      expect(detectOrderJumps(URL, walk)).toEqual([])
     })
-    expect(detectOrderJumps(URL, result)).toEqual([])
   } finally {
     await session.close()
+    served.server.close()
   }
 })
 
@@ -81,6 +83,7 @@ test('the broken shop reports order jumps as needs-review only', async () => {
       expect(findings.length).toBeGreaterThan(0)
       for (const finding of findings) {
         expect(finding.kind).toBe('needs-review')
+        expect(finding.message).toContain('climbs backwards')
       }
     })
   } finally {

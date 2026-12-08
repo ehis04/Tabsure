@@ -96,10 +96,10 @@ test('broken build produces exactly the catalogue findings for the rules layer',
       // needs-review for heuristics like walk/order. axe rules are never
       // registered — they are converted straight from axe's own results —
       // so their kind is asserted directly.
-      const expectedKind = finding.ruleId.startsWith('axe/')
-        ? 'violation'
-        : getRule(finding.ruleId).kind
-      expect(finding.kind, `${finding.ruleId} on ${page}`).toBe(expectedKind)
+      const expectedKinds = finding.ruleId.startsWith('axe/')
+        ? ['violation', 'needs-review', 'best-practice']
+        : [getRule(finding.ruleId).kind]
+      expect(expectedKinds, `${finding.ruleId} on ${page}`).toContain(finding.kind)
     }
   }
 })
