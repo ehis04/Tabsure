@@ -13,7 +13,7 @@ Nothing blocks M3. When you have a minute, the highest-value maintainer steps ar
 ## Done
 
 - M0 Repo bootstrap: kit, workflow scaffold, CI, docs, 54 backlog + 13 maintainer issues (#2–#6; PRs #1, #69–#71)
-- M1 Engine core and rule baseline: session, findings model, WCAG map, axe layer, `tabsure check`, fixture shop, fixture gate (#7–#12; PRs #72–#77, released as v0.1.0)
+- M1 Engine core and rule baseline: session, findings model, WCAG map, axe layer, `tabsure check`, fixture shop, fixture gate (#7–#12; PRs #72–#78, released as v0.1.0)
 - M2-01 interactive candidate discovery: AX roles + pointer listeners + cursor styling, delegation marking (#13, PR #80)
 - M2-02 tab walk with page-anchored focus path and numbered overlay evidence (#14, PR #81)
 - M2-03 unreachable controls (2.1.1) and focus traps (2.1.2), composite-aware reachability (#15, PR #82)

@@ -99,10 +99,10 @@ export async function detectFocusNotVisible(
   const findings: Finding[] = []
   for (const stop of walk.stops) {
     // Text-entry controls show a caret when focused, which counts as a
-    // visible focus indicator (2.4.7 understanding doc). Screenshot pairs
-    // cannot see the caret — Playwright never paints it — so these stops
-    // are never flagged by this check; read-only fields never reach here
-    // because the walk records them as not caret-bearing.
+    // visible focus indicator (2.4.7 understanding doc). Chromium paints
+    // the caret for read-only fields too, so the walk records them all as
+    // caret-bearing — and screenshot pairs never see the caret anyway
+    // (Playwright does not paint it).
     if (stop.caretBearing) continue
     // Only focusable elements can hold focus; skip stops that blur away
     // (e.g. non-HTMLElement text targets recorded by AX trees).
@@ -154,7 +154,6 @@ export async function detectFocusNotVisible(
       const blurredPng = await page.screenshot({ clip })
 
       const ratio = await pixelDiffRatio(page, focusedPng, blurredPng)
-      console.error('DBG', stop.name, 'ratio', ratio, 'clip', JSON.stringify(clip))
       if (ratio === null) continue
       if (ratio < FOCUS_DIFF_THRESHOLD) {
         findings.push(
