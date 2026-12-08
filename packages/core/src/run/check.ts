@@ -5,6 +5,7 @@ import { runRulesLayer } from '../layers/rules/index.js'
 import {
   detectFocusNotVisible,
   detectObscured,
+  detectOrderJumps,
   detectTrap,
   detectUnreachable,
   discoverCandidates,
@@ -68,6 +69,7 @@ export async function checkPage(url: string, options: CheckPageOptions): Promise
           ...detectUnreachable(url, candidates, walk),
           ...detectTrap(url, walk),
           ...detectObscured(url, walk),
+          ...detectOrderJumps(url, walk),
           ...(await detectFocusNotVisible(url, page, walk)),
         ]
         const findings = sortFindings([...rules.findings, ...walkFindings])

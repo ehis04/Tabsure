@@ -11,6 +11,10 @@ export {
   FOCUS_DIFF_THRESHOLD,
 } from './focus-checks.js'
 export { LANDMARK_ROLES } from './landmarks.js'
+export {
+  detectOrderJumps,
+  ORDER_JUMP_THRESHOLD,
+} from './order-check.js'
 export { describeAllElements } from './selector.js'
 export {
   type FocusStop,

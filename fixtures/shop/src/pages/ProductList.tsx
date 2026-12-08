@@ -24,6 +24,7 @@ export function ProductList() {
   const lowContrast = defectEnabled('price-contrast-low')
   const cardDiv = defectEnabled('product-card-div')
   const outlineNone = defectEnabled('product-link-outline-none')
+  const orderReversed = defectEnabled('product-order-reversed')
 
   return (
     <>
@@ -31,7 +32,7 @@ export function ProductList() {
       <main id="main">
         <h1>Products</h1>
         <p>Nine small things for a tidy desk. Free delivery over 30 EUR.</p>
-        <ul className="product-grid">
+        <ul className={orderReversed ? 'product-grid product-grid--reversed' : 'product-grid'}>
           {PRODUCTS.map((product) => (
             <li key={product.id} className="product-card">
               <h2>{product.name}</h2>

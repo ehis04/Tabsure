@@ -83,6 +83,16 @@ defects:
     axeDetectable: false
     source: designed
 
+  - id: product-order-reversed
+    description: The product list reverses its visual column order, so keyboard focus jumps up the page between cards
+    component: ProductList grid
+    wcag: ["2.4.3"]
+    pages: ["/"]
+    layer: walk
+    expectedRule: walk/order
+    axeDetectable: false
+    source: designed
+
   - id: basket-status-unannounced
     description: The "Added to basket" status message is not in a live region, so screen readers do not announce it
     component: ProductPage status
