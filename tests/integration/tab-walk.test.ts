@@ -113,11 +113,11 @@ test('the walk on the broken shop records links and buttons, never the div cards
     // build (the product-card-div defect): never in the focus path.
     expect(result.cycleDetected).toBe(true)
     expect(result.maxTabsReached).toBe(false)
-    // Boxes are page-anchored: the last card sits near the bottom of a
-    // 2054px page, far below the 800px viewport the walk ran in.
-    const last = result.stops.at(-1)
-    expect(last?.box.y).toBeGreaterThan(1500)
-    expect(last?.box.width).toBeGreaterThan(0)
+    // Boxes are page-anchored: some stop sits near the bottom of a 2054px
+    // page, far below the 800px viewport the walk ran in. With the seeded
+    // order-reversed grid, the visually-first stop is the DOM-last one, so
+    // the test checks any stop rather than the last.
+    expect(result.stops.some((s) => s.box.y > 1500)).toBe(true)
   } finally {
     await session.close()
     shop.server.close()

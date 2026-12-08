@@ -145,3 +145,10 @@ button.card-action {
   padding: 0.5rem;
   text-align: left;
 }
+
+/* Defect product-order-reversed: the visual column order is the reverse of
+   the DOM order, so the tab walk jumps up the page between cards. */
+.product-grid--reversed {
+  display: flex;
+  flex-direction: column-reverse;
+}

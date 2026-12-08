@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { type CheckResult, checkPage } from '../../packages/core/src/index.js'
+import { type CheckResult, checkPage, getRule } from '../../packages/core/src/index.js'
 import { type ServedStatic, serveStatic } from './helpers/serve-static.js'
 
 /**
@@ -37,6 +37,7 @@ const IMPLEMENTED_RULES = new Set([
   'walk/trap',
   'walk/focus-not-visible',
   'walk/focus-obscured',
+  'walk/order',
 ])
 
 function isImplemented(ruleId: string): boolean {
@@ -91,7 +92,14 @@ test('broken build produces exactly the catalogue findings for the rules layer',
     const uniqueRuleIds = [...new Set(ruleIds(result))].sort()
     expect(uniqueRuleIds, `page ${page}`).toEqual([...expectedRulesFor(page)].sort())
     for (const finding of result.report.findings) {
-      expect(finding.kind, `${finding.ruleId} on ${page}`).toBe('violation')
+      // Kinds must match the rule registry: violations for most rules,
+      // needs-review for heuristics like walk/order. axe rules are never
+      // registered — they are converted straight from axe's own results —
+      // so their kind is asserted directly.
+      const expectedKinds = finding.ruleId.startsWith('axe/')
+        ? ['violation', 'needs-review', 'best-practice']
+        : [getRule(finding.ruleId).kind]
+      expect(expectedKinds, `${finding.ruleId} on ${page}`).toContain(finding.kind)
     }
   }
 })

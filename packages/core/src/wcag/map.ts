@@ -273,6 +273,7 @@ export const RULES: ReadonlyMap<string, RuleDefinition> = new Map([
     'walk/focus-obscured',
     { id: 'walk/focus-obscured', layer: 'walk', wcag: ['2.4.11'], kind: 'violation' },
   ],
+  ['walk/order', { id: 'walk/order', layer: 'walk', wcag: ['2.4.3'], kind: 'needs-review' }],
 ])
 
 /** Throws on an unknown rule id. */

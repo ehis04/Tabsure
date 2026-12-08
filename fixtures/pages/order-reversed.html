@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Order-reversed list</title>
+<style>
+  /* The visual order is the reverse of the DOM order, so the tab walk
+     climbs the page between links. */
+  ul { display: flex; flex-direction: column-reverse; width: 300px }
+  li { margin: 90px 0 }
+</style></head>
+<body><main>
+  <h1>Order-reversed list</h1>
+  <ul>
+    <li><a href="#l1">Link one</a></li>
+    <li><a href="#l2">Link two</a></li>
+    <li><a href="#l3">Link three</a></li>
+    <li><a href="#l4">Link four</a></li>
+    <li><a href="#l5">Link five</a></li>
+    <li><a href="#l6">Link six</a></li>
+    <li><a href="#l7">Link seven</a></li>
+    <li><a href="#l8">Link eight</a></li>
+    <li><a href="#l9">Link nine</a></li>
+    <li><a href="#l10">Link ten</a></li>
+  </ul>
+</main></body></html>
