@@ -67,6 +67,14 @@ if (!Array.isArray(doc.defects) || doc.defects.length === 0) {
     }
     if (typeof defect.axeDetectable !== 'boolean') {
       fail(`${where}: axeDetectable must be true or false`)
+    } else {
+      // Pairing invariant: axeDetectable marks defects axe-core alone can
+      // catch, which is exactly the ones expecting an axe/* rule. A single
+      // flipped flag would silently shrink the Gate A axe-blind count.
+      const isAxeRule = String(defect.expectedRule).startsWith('axe/')
+      if (defect.axeDetectable !== isAxeRule) {
+        fail(`${where}: axeDetectable must be true exactly when expectedRule starts with axe/`)
+      }
     }
     if (
       !Array.isArray(defect.pages) ||

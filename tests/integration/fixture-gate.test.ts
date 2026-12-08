@@ -127,3 +127,39 @@ test('five repeated runs produce identical finding id sets', async () => {
   }
   expect(first.length).toBeGreaterThan(0)
 }, 300_000)
+
+test('gate a: every seeded walk defect is found and at least four are invisible to axe', async () => {
+  // Gate A, per the roadmap: every seeded keyboard defect found; zero
+  // violations on the fixed build (covered by the fixed-build test); at
+  // least four walk defects that axe-core misses. The catalogue is the
+  // ground truth, so the axe-blind set is derived, not counted by hand.
+  const walkDefects = catalogue.defects.filter((defect) => defect.layer === 'walk')
+  const axeBlind = walkDefects.filter((defect) => defect.axeDetectable === false)
+
+  // Shown in the gate output, as the roadmap requires. Raw stdout, not
+  // console.log — vitest suppresses console output for passing tests.
+  process.stdout.write(
+    `\ngate a: ${axeBlind.length} walk defects that axe-core alone cannot detect: ` +
+      `${axeBlind.map((defect) => `${defect.id} -> ${defect.expectedRule}`).join(', ')}\n\n`,
+  )
+  expect(axeBlind.length).toBeGreaterThanOrEqual(4)
+
+  // Every walk defect's rule must actually fire on the broken build, on at
+  // least one of its pages — the per-page test proves this per page; here
+  // it is asserted against the union of pages for the record.
+  const brokenFindings = new Set<string>()
+  for (const page of PAGES) {
+    const result = await checkPage(`${brokenUrl}${page}`, { toolVersion: 'gate-a' })
+    for (const finding of result.report.findings) {
+      brokenFindings.add(finding.ruleId)
+    }
+  }
+  for (const defect of walkDefects) {
+    expect(brokenFindings.has(defect.expectedRule), defect.id).toBe(true)
+  }
+
+  // The axe-blind rules must all be Tabsure's own: none starts with axe/.
+  for (const defect of axeBlind) {
+    expect(defect.expectedRule.startsWith('axe/')).toBe(false)
+  }
+})
