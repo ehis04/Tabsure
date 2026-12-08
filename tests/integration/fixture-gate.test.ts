@@ -31,7 +31,13 @@ const PAGES = ['/', '/products/123', '/basket']
  * check-landing PR extends the set; a catalogue entry whose expectedRule is
  * not implemented yet is invisible to the gate until its check lands.
  */
-const IMPLEMENTED_RULES = new Set(['axe/*', 'walk/unreachable', 'walk/trap'])
+const IMPLEMENTED_RULES = new Set([
+  'axe/*',
+  'walk/unreachable',
+  'walk/trap',
+  'walk/focus-not-visible',
+  'walk/focus-obscured',
+])
 
 function isImplemented(ruleId: string): boolean {
   return [...IMPLEMENTED_RULES].some((pattern) =>

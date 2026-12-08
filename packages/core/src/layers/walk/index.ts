@@ -5,6 +5,11 @@ export {
   type InteractiveCandidate,
 } from './candidates.js'
 export { detectTrap, detectUnreachable } from './checks.js'
+export {
+  detectFocusNotVisible,
+  detectObscured,
+  FOCUS_DIFF_THRESHOLD,
+} from './focus-checks.js'
 export { LANDMARK_ROLES } from './landmarks.js'
 export { describeAllElements } from './selector.js'
 export {
