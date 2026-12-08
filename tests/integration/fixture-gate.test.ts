@@ -127,6 +127,7 @@ test('five repeated runs produce identical finding id sets', async () => {
   }
   expect(first.length).toBeGreaterThan(0)
 }, 300_000)
+
 test('gate a: every seeded walk defect is found and at least four are invisible to axe', async () => {
   // Gate A, per the roadmap: every seeded keyboard defect found; zero
   // violations on the fixed build (covered by the fixed-build test); at
